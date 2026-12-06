@@ -60,7 +60,7 @@ uv run python -m spe.check --all      # one tiny call per registry model (asks f
 uv run python -m spe.check --offline  # no network: registry, prices, budget settings
 ```
 
-The key is shown only as its length and last 4 characters. Exit codes: 0 ok, 2 key missing,
+The key itself is never shown, only "set, N characters". Exit codes: 0 ok, 2 key missing,
 3 key rejected (401/403), 4 no credit or spend limit reached, 5 network, 6 local budget cap
 reached, 7 other API error, 1 bad configuration.
 

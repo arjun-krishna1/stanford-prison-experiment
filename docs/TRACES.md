@@ -60,6 +60,9 @@ runs/<phase>/<run_id>/events.jsonl
 
 `python -m spe.traces push` makes one commit per invocation. Runs already in `index.jsonl`
 with the same `events_sha256` are skipped; the same `run_id` with a different hash needs
-`--replace`. Files are uploaded uncompressed and must be at most 10 MiB each: the Hub stores larger files (and binary or
+`--replace`. Runs in phase `test`, `scratch` or `synthetic` are refused for the default repo
+`arjun-krishna1/spe-agent-traces`; push them to another repo with `--repo`. Files are uploaded uncompressed and must be at most 10 MiB each: the Hub stores larger files (and binary or
 compressed ones such as `.gz`) via LFS/Xet storage on hosts other than huggingface.co, which
 this environment does not allow. `--allow-large` lifts the check once those hosts are allowed.
+`index.jsonl` itself reaches the 10 MiB limit at roughly 10,000 runs; before then it should be
+sharded by phase.

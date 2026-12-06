@@ -317,3 +317,9 @@ def test_cli_validate_and_dry_run(run_dir, monkeypatch, capsys):
     assert cli.main(["push", "--dry-run", "--repo", REPO, str(run_dir)]) == 0
     out = capsys.readouterr().out
     assert "will be created (private)" in out and "Dry run" in out
+
+
+def test_non_study_phases_refused_for_default_repo(run_dir):
+    plan = hub.plan_push(FakeApi(), hub.DEFAULT_REPO, [run_dir])  # fixture phase is "test"
+    assert plan.add == [] and any("not study data" in e and "--repo" in e for e in plan.errors)
+    assert not hub.plan_push(FakeApi(), REPO, [run_dir]).errors

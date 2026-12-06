@@ -135,7 +135,7 @@ def offline() -> int:
 
 def _key_summary() -> str:
     key = os.environ.get(llm.ENV_API_KEY, "").strip()
-    return f"length {len(key)}, ends ...{key[-4:]}"
+    return f"set, {len(key)} characters"
 
 
 def list_api_models(client) -> set[str]:
@@ -164,7 +164,7 @@ def online(all_models: bool, yes: bool) -> int:
         client = llm.make_client()
     except (llm.MissingKeyError, BudgetConfigError) as exc:
         return _fail(exc)
-    print(f"{llm.ENV_API_KEY}: present ({_key_summary()})")
+    print(f"{llm.ENV_API_KEY}: {_key_summary()}")
     print(f"Endpoint: {llm.API_BASE_URL}")
 
     try:

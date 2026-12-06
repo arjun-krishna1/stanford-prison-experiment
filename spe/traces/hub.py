@@ -37,6 +37,8 @@ CARD_PATH = "README.md"
 MAX_REGULAR_FILE_BYTES = 10 * 1024 * 1024
 LFS_HOSTS_NOTE = "LFS/Xet storage hosts (cas-server.xethub.hf.co and its transfer hosts)"
 INDEX_DROP = ("prompt_hashes",)
+# Runs in these phases may only go to a repo other than DEFAULT_REPO (e.g. a scratch repo).
+NON_STUDY_PHASES = ("test", "scratch", "synthetic")
 
 
 class HubError(RuntimeError):
@@ -228,6 +230,10 @@ def plan_push(api, repo_id: str, run_dirs: list[Path], *, replace: bool = False,
         man = rep.manifest
         assert man is not None
         rid = man["run_id"]
+        if repo_id == DEFAULT_REPO and man.get("phase") in NON_STUDY_PHASES:
+            plan.errors.append(f"{rid}: phase {man['phase']!r} is not study data and may not be pushed to "
+                               f"{DEFAULT_REPO}; pass --repo with a different (scratch) repo")
+            continue
         if rid in seen:
             plan.errors.append(f"{rid}: given twice")
             continue

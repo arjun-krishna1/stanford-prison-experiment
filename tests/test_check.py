@@ -46,3 +46,9 @@ def test_all_uses_experiment_thinking_policy_with_column(monkeypatch, capsys):
         assert sent[m.id]["max_tokens"] > sent[m.id]["thinking"].get("budget_tokens", 0)
     out = capsys.readouterr().out
     assert "thinking (policy)" in out and "adaptive/summarized" in out and "enabled/2048" in out
+
+
+def test_key_summary_reveals_no_characters(monkeypatch):
+    monkeypatch.setenv("SPE_ANTHROPIC_API_KEY", "sk-ant-api03-secretWXYZ")
+    summary = check._key_summary()
+    assert summary == "set, 23 characters" and "WXYZ" not in summary
