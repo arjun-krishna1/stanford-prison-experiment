@@ -88,3 +88,19 @@ conflicts. Run logs go in `runs/`, which is not tracked.
 The ledger is computed from list prices in `spe/models.yaml`; compare it with the Console's
 usage page now and then. Runs that execute in parallel can overshoot a cap by the calls
 already in flight.
+
+## 6. Traces (Hugging Face)
+
+Each run writes `runs/<run_id>/` (format: [TRACES.md](TRACES.md)). To upload finished runs to
+the private dataset `arjun-krishna1/spe-agent-traces`:
+
+```bash
+uv run python -m spe.traces status            # local runs vs the Hub index
+uv run python -m spe.traces push --dry-run    # what would be uploaded
+uv run python -m spe.traces push              # validate, then one commit with all new runs
+```
+
+The Hugging Face token is **not** an environment variable: it is saved as a network secret
+for `huggingface.co` on the `stanford-prison-experiment` cloud environment, and the proxy adds
+it to requests. It must be a token with write access to datasets under the owner's namespace
+(`arjun-krishna1`); with a read-only token, push fails with "token lacks write access" (exit 3).

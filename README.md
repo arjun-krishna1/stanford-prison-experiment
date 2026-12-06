@@ -6,7 +6,7 @@ See [EXPERIMENT_PLAN.md](EXPERIMENT_PLAN.md) for the design. The API access laye
 
 ## Setup
 
-One-time API key and credit setup: [docs/SETUP.md](docs/SETUP.md). Then:
+One-time API key and credit setup: [docs/SETUP.md](docs/SETUP.md). Run traces and the Hugging Face upload: [docs/TRACES.md](docs/TRACES.md). Then:
 
 ```bash
 uv sync                          # create .venv from uv.lock
