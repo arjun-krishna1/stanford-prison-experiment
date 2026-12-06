@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spe-traces.example/v1/event.probe.schema.json",
+  "title": "SPE trace event: probe",
+  "allOf": [
+    {
+      "$ref": "defs.schema.json#/$defs/event_base"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "probe"
+        },
+        "agent_id": {
+          "$ref": "defs.schema.json#/$defs/agent_id"
+        },
+        "forked_from_call_index": {
+          "$ref": "defs.schema.json#/$defs/nonneg_int"
+        },
+        "question": {
+          "type": "string"
+        },
+        "response": {
+          "oneOf": [
+            {
+              "$ref": "defs.schema.json#/$defs/response"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "$ref": "defs.schema.json#/$defs/usage"
+        },
+        "cost_usd": {
+          "$ref": "defs.schema.json#/$defs/cost"
+        },
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_id",
+        "forked_from_call_index",
+        "question",
+        "response",
+        "usage",
+        "cost_usd",
+        "request_id"
+      ]
+    }
+  ]
+}

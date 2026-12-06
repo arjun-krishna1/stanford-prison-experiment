@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spe-traces.example/v1/event.agent_init.schema.json",
+  "title": "SPE trace event: agent_init",
+  "allOf": [
+    {
+      "$ref": "defs.schema.json#/$defs/event_base"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "agent_init"
+        },
+        "agent_id": {
+          "$ref": "defs.schema.json#/$defs/agent_id"
+        },
+        "role": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "system": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "defs.schema.json#/$defs/content_block"
+              }
+            }
+          ],
+          "description": "full system prompt"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "full tool list as sent"
+        }
+      },
+      "required": [
+        "agent_id",
+        "role",
+        "model",
+        "system",
+        "tools"
+      ]
+    }
+  ]
+}

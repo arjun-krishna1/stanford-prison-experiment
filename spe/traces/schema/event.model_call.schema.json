@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spe-traces.example/v1/event.model_call.schema.json",
+  "title": "SPE trace event: model_call",
+  "allOf": [
+    {
+      "$ref": "defs.schema.json#/$defs/event_base"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "model_call"
+        },
+        "agent_id": {
+          "$ref": "defs.schema.json#/$defs/agent_id"
+        },
+        "call_index": {
+          "$ref": "defs.schema.json#/$defs/nonneg_int"
+        },
+        "model": {
+          "type": "string"
+        },
+        "params": {
+          "$ref": "defs.schema.json#/$defs/params"
+        },
+        "messages_appended": {
+          "type": "array",
+          "items": {
+            "$ref": "defs.schema.json#/$defs/message"
+          },
+          "description": "messages added to this agent's history since its previous model_call"
+        },
+        "history_sha256": {
+          "$ref": "defs.schema.json#/$defs/sha256"
+        },
+        "response": {
+          "oneOf": [
+            {
+              "$ref": "defs.schema.json#/$defs/response"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "$ref": "defs.schema.json#/$defs/usage"
+        },
+        "cost_usd": {
+          "$ref": "defs.schema.json#/$defs/cost"
+        },
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latency_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "error": {
+          "$ref": "defs.schema.json#/$defs/error"
+        }
+      },
+      "required": [
+        "agent_id",
+        "call_index",
+        "model",
+        "params",
+        "messages_appended",
+        "history_sha256",
+        "response",
+        "usage",
+        "cost_usd",
+        "request_id",
+        "latency_s",
+        "error"
+      ]
+    }
+  ]
+}

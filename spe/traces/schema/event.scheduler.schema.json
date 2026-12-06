@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spe-traces.example/v1/event.scheduler.schema.json",
+  "title": "SPE trace event: scheduler",
+  "allOf": [
+    {
+      "$ref": "defs.schema.json#/$defs/event_base"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "scheduler"
+        },
+        "day": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scene": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "decision": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "day",
+        "scene",
+        "decision"
+      ]
+    }
+  ]
+}

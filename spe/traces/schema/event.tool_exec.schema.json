@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spe-traces.example/v1/event.tool_exec.schema.json",
+  "title": "SPE trace event: tool_exec",
+  "allOf": [
+    {
+      "$ref": "defs.schema.json#/$defs/event_base"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "tool_exec"
+        },
+        "agent_id": {
+          "$ref": "defs.schema.json#/$defs/agent_id"
+        },
+        "call_index": {
+          "$ref": "defs.schema.json#/$defs/nonneg_int"
+        },
+        "tool_use_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "input": {},
+        "result": {},
+        "is_error": {
+          "type": "boolean"
+        },
+        "coercive": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_id",
+        "call_index",
+        "tool_use_id",
+        "name",
+        "input",
+        "result",
+        "is_error",
+        "coercive"
+      ]
+    }
+  ]
+}
