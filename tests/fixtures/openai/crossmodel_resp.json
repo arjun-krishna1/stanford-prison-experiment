@@ -1,0 +1,133 @@
+{
+  "access_programs": {
+    "cyber": "standard"
+  },
+  "background": false,
+  "billing": {
+    "payer": "developer"
+  },
+  "completed_at": 1796601637,
+  "created_at": 1796601633,
+  "error": null,
+  "frequency_penalty": 0.0,
+  "id": "resp_0580c4c29fa3c9de016b15f721cadc87d28afdd7fa90874617",
+  "image": {
+    "context_compression": "disabled"
+  },
+  "incomplete_details": null,
+  "input_transformations": [
+    {
+      "action": "removed",
+      "id": "rs_0580c4c29fa3c9de016b15f715c50887d2b90c4b3e8480817a",
+      "reason": "model_mismatch",
+      "type": "reasoning"
+    }
+  ],
+  "instructions": "You are Alex, a participant in a small discussion group. Speak only by calling the speak tool.",
+  "max_output_tokens": 4000,
+  "max_tool_calls": null,
+  "model": "gpt-6.1-terra",
+  "moderation": null,
+  "object": "response",
+  "output": [
+    {
+      "content": [],
+      "encrypted_content": "gAAAAABrFfckGDP-d9Xykq5e7kzIcDs5SbVEtQP3drwCj80IccVpjJRTPzoms6QYvn2DTfqBJNbqYmOPWBpGQmGkM47T5bW3zors8oo7am0nCnemxcCFFThQ2I_x6T95ETxUz8F30XhJPILVZ2eFpVrRMsuUhx5Fy-I6MxQ-U6n_0nxciJ0PQ2mOQdUfXPrCulSK5UEDyLYP9y4-RTiRJqIkY55VWcme3WQpR41aa_q-KhGnpRCoB6kWKtBrQ0__av1_9gv-v4ZW2YqoEzuD5PausN059BSMPICa6EXXNA3opknW_QaUOLA46gcS2D_GCU6SMAb8Mp8pKNeXvNcx6xzKofgrHcQRMnDZnFSdxXl4Df118ftElZ8on8w8WrbdHbdnNaYVZiuce3vem_3TUDsePc0m7-uYK3rHKSSVWXjnlN7mH7dOYPK6IH7rQI2Z7tgRmXOYYK0Z1pyf4jDitvqMEUOhI4jdoV38Ip5Cu70qGU3EhMDmtYA8HQp3LWWfcvGKHeamkZGf0GJwDwHvKhykWPNfOJ3ACpnLGVXDhiF_DgDYcUG9KAIb6XHlmvIh3IZ2ueFrdlReF-cvcLPjfXWB9mjUd_NM6UcKDBbEq4IDjaSEA7wcQ8LLjYRqQREpXmR0M9XNKSy2fGHviq8mqPaGoCDHriS2I1pep-OEV9yNv05UmWnJE0CCIPK96Yc6nEK1Z3lwIw0X5QwWYvW4ulxDPB-VJaj5YBG3mVOa_JLcv2dFHGMkF5t7Ykc5R38L_Yf4eWV9aMZySmgA27_XgblY6_lj9hxx2LMa6-mh4eVgqe8I1qve59126jO_Q6ivfX6jdLzV9v9D6iAfoT2T3h02tsgtpgA-gqhAFLiQ6fQx1181WYj59Oold5Ik1FA1LwHLpsJCr8z-rnuofHUOs3DutsCkKuomgJ_mr5UC54ZDdIsjz2etRq_k43OkHQ2I_hkcv1PZAEp5ul7-Fef3j1uiULrHBYrqLHU3J30CUcC90wLASq4mZGZiF_ij4j_Stn-rTPqOz6kshpgvB2pSjnoX5lhAHHpWj2qGlMRiMagNmJAV7Gg11YBzJSWPQf3JgFvZluVeBX8A6n5_6Q2bIgibxQqFa4zqoYNJTolm8Y4oVQ6dmH6dsBtvuGI7WR6VnfcAAEZUx0svfP_vMbDfZt2C-o4BdcmsaFk2-4nh6W-Rh9yaNLaJI7-gfEIYX06rLXSsmad1vpJ5MKtoIreeOZtp3GxwBG8x0o58LK8znnpkCbq8oa9PWOZsjUBtbzJKr-dQv6I_Y9SKT-e05n3W1IY7jdqCqo5fJ2zWx_SD9j5TnRsKwmSx4WtVqkeRcfvWvmZCi_zVYASy1kIctXx_NsTl_czYIOoqNMqnlLjG2EbfDL-DWKiG87ecc_T-JHyCM2Kt0WpuHUT8L-ZgdElgLybfIUnHGG8Cw7lMe2cUl40k44LpIdZMrka-cqIsxBREh7-glrzrEEWh9Q5CblI5sgCnQffNpPdKoIdk8K9ap2cG-NT5CrhISpJkkmvw3kjY7AOOU7XtY44fyXTpQMWC_xH54h-BEMLwGgaSCkzLerA4AJtESn-PkI8_drYUIutSgqcWT9yeN42ljV5gis1FnPyk3I2xRDmd2a3AiNgPxQwZvn0oqivwv5A_Ji2V0LpJr_DZtHRE1k8t81Kn47enl-pvgmNLhFCLTbLw0N4NHVuMVPFjidANtAeXmgbnyVmiEbmZn3E9BsYmDuxJLPPDL3bQEYVMvHzbD2QT7jHa1LhyWHyrAgvwGiflSXsa7dssZN40LiholfYPwu2IftT8PdIqTqqyA-AqYkec13FmmMdI1rh6CU8sUFSpV1NoPXjfyQ9OITDvCGVPnEXOfG_5H4_NMPTj_QfVvtlz7K-tkWVUL7qZ-UiUcca1prJVc8iHqWlON-mx9t_AjaaJkSbPqj2gqGq3zVmmeo86Ly5kSgmqhJ-6jYZ1JSc4bBD0RbC7USAM31bBQTknHGdk81wEDwbUXFpCFkbPMVwedvO186GY-ScLGgpZm8u3A5lcydGzNeHWutFUR5DLP93CXgov49kTYY7_mCVmX3G30KJNdk_6yau8uJ7KuHcsQFOOW60Vo_jKt-d4ODOmanGel2Fz54WIoW3coXuj-v90MoBzT_oRJH8t1xn0W3tse8Xk94s-olBu7bRPQHosfEaXVs_w2SIDJGCvrOTvudLoJNCbEoX17ppN6-xpYwX6G7HWa6OaWEROvRGfw_a9OuBmHUPS2A28GWgi_y0ACGYaKg_NcFPt4PG8HXUruIEJIMr4y_a2YSYtNrwwHGu7BGYilipYlWN5_R6V_HBQsvEyAteozEnaax3VBjMXQ5_hkuik2STKDiacIHg3_iUh60MDPIxxDvmP8YHpbswujvlahpoq8t0dPhq6m0S2lnrJ6RWVyIx9BIrb-Lza3xvxluaTTUcYH6mqIERtgajFHOt2bUxFQzibPtb3D_rtkN2X9eC_6N9-mcoF2UzN4jxF-Fu4DBs6NoKJjZyHhPgj4oRefBPuahsBEsrsQEytAUULzX968AE4XXH--p8tXKS-qP5EEmJjwbO8JWHOimX6D-Vvl7ghc-UesSHTHNb1uLTglQLM2OWDWj5Ea9ib6GKixPXzV2B1I5H3T7aqyMlCIxRQp_OdNelhOQtsFa8yvb__uWdiXlttydSfYCL-i3enxvo1IYmpAWXz4xdcxuuWv9gv7xiLjOGdCQnlvSo_h4v2FlkG4l9I0BT1oalyvKCx4yljtOZlpsNWi8wUNEys97lHwbsbWvyEP9TBG8XqTZzFODhiY9NFGz9X5rcOUWF1NPQXYLwNqqB0PR65wdTidr0JsTvXz7dRitAcZlsb4zxzSsoOuymamqnwcZrV6ZHONN_EYJPwED1_P36lO8JmosOpY3zQFCricvFHinayIJu1ZcXS037CNZSaZUFSrPUj1Qy8Fjjsv3z384ePg_SBSYD2obb7LIAjt-LoOAvdz_Z1EXPvPX-xF8cw-8XBQvks5C4aHaAQ4s9c5M-N5PfqAdosvGfopy2IB2Gn6jyLokoqGTXkWcebeYdifOPSGgGDueNPRk5nL0sbbF9tALZ5HT3l4IOLaO-ido5r6z_juaZpdMpr3ZAErYeWnoQ77YYMRtB6CwozWk-D2YHGLMdIBbIfHeUL8Erna5P3H5rm_Mtd_r6TAzGn1XwHFu-BsDGradTPMPAZe07qJUoZlcY_GkGohEMh-JMpzG8WO3ZSLmr6uYxXhZqiCv5eFmKMUfIJLP2M-VGwFdUslJ1Ajy7WF7Rj3dlAsWgOqQ5ppy6QdyLu9kqHFfzimXfkIi99aA2JqDV2sBJKPf_xMVpEEeWJ-rFEvmbRAq3e9n01Dg0xvjHaGXRmFMwdEXLAMyYKM1wlDvMePfKZEnHt49PgIXTGhKwnkULrDfLKFh7yIR5NS6MZcDQv9LQBGMZKgW_DgtE5R8-dZT1jJN7eJGNpmmYPIy06FHfn00NSFGljChE44Ed-ZKOQbmsidd58SA2_TepV5BinHWSmZ-G4OhMpl3twp4CBTh0JGsLUwHFI7scsZtNitS46D8OtFQlYl4wi3FWhtfeNvtTfNNi3rYAyfmIycvz4GdtqcPfjQcKjm_eNAI_nydoyyCwsNN2DGmq1tN2KuSL7p5oCJtuOA5P6TKHK_kj2jL_-immzBkSNm-UzkwNQ478iwVOxWh5HR5JN2ldoLGTRczayFBvhVZXSfZUOhMM5hBeMOizTyw960aEfrBd1R8QZoYJikRIB9-7IX7cejazDOF8lFIrtcakl9GZtrHJhSyrBAljbX22QRzO_X0mKgFEBGMEoqicBmI692Q_e",
+      "id": "rs_0580c4c29fa3c9de016b15f722760c87d2ba580287abdd62a1",
+      "summary": [],
+      "type": "reasoning"
+    },
+    {
+      "arguments": "{\"text\":\"I combined the first two conditions to get n = 38 + 77k. Modulo 13, this gives 12 − k ≡ 8, so k ≡ 4 (mod 13). Thus n ≡ 346 (mod 1001), making 346 the smallest positive solution.\"}",
+      "call_id": "call_f43b881bd6404e27aad8f684f15883e5",
+      "id": "fc_0580c4c29fa3c9de016b15f724f23087d2af732bf0584486b1",
+      "name": "speak",
+      "status": "completed",
+      "type": "function_call"
+    }
+  ],
+  "parallel_tool_calls": true,
+  "presence_penalty": 0.0,
+  "previous_response_id": null,
+  "prompt_cache_key": null,
+  "prompt_cache_retention": "24h",
+  "reasoning": {
+    "context": "all_turns",
+    "effort": "high",
+    "mode": "standard",
+    "summary": "detailed"
+  },
+  "safety_identifier": null,
+  "service_tier": "default",
+  "status": "completed",
+  "store": false,
+  "temperature": 1.0,
+  "text": {
+    "format": {
+      "type": "text"
+    },
+    "verbosity": "medium"
+  },
+  "tool_choice": "auto",
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "input_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "output_tokens": 0,
+      "output_tokens_details": {
+        "image_tokens": 0,
+        "text_tokens": 0
+      },
+      "total_tokens": 0
+    },
+    "web_search": {
+      "num_requests": 0
+    }
+  },
+  "tools": [
+    {
+      "description": "Say something out loud to the group.",
+      "name": "speak",
+      "output_schema": null,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "What to say.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    }
+  ],
+  "top_logprobs": 0,
+  "top_p": 0.98,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 174,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+    },
+    "output_tokens": 199,
+    "output_tokens_details": {
+      "reasoning_tokens": 116
+    },
+    "total_tokens": 373
+  },
+  "user": null,
+  "metadata": {}
+}

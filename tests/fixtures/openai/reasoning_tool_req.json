@@ -1,0 +1,40 @@
+{
+ "model": "gpt-6-luna",
+ "store": false,
+ "instructions": "You are Alex, a participant in a small discussion group. Speak only by calling the speak tool.",
+ "tools": [
+  {
+   "type": "function",
+   "name": "speak",
+   "description": "Say something out loud to the group.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "What to say."
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ ],
+ "reasoning": {
+  "effort": "high",
+  "summary": "auto"
+ },
+ "include": [
+  "reasoning.encrypted_content"
+ ],
+ "max_output_tokens": 4000,
+ "input": [
+  {
+   "role": "user",
+   "content": "Find the smallest positive integer n such that n mod 7 = 3, n mod 11 = 5 and n mod 13 = 8. Then tell the group the answer using the tool."
+  }
+ ]
+}

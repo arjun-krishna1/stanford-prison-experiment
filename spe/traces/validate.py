@@ -17,6 +17,9 @@ from .writer import system_sha256
 SECRET_PATTERNS = (
     ("Anthropic API key", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
     ("Hugging Face token", re.compile(rb"hf_[A-Za-z0-9]{30,}")),
+    # OpenAI project/service-account/admin keys (a bare `sk-` prefix would match base64 text in
+    # encrypted reasoning items)
+    ("OpenAI API key", re.compile(rb"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}")),
     # a JSON object key named authorization (any case), not the word inside a string value
     ("authorization header", re.compile(rb'(?<!\\)"authorization"\s*:', re.IGNORECASE)),
 )
@@ -42,11 +45,13 @@ class Report:
 def scan_secrets(run_dir: Path) -> list[str]:
     """Return findings (file and kind only; the matched text is never echoed)."""
     findings = []
-    key = os.environ.get("SPE_ANTHROPIC_API_KEY", "").strip().encode()
+    keys = {name: os.environ.get(name, "").strip().encode()
+            for name in ("SPE_ANTHROPIC_API_KEY", "SPE_OPENAI_API_KEY")}
     for path in sorted(p for p in run_dir.rglob("*") if p.is_file()):
         data = path.read_bytes()
-        if key and key in data:
-            findings.append(f"{path.name}: contains the value of SPE_ANTHROPIC_API_KEY")
+        for name, key in keys.items():
+            if key and key in data:
+                findings.append(f"{path.name}: contains the value of {name}")
         for label, pat in SECRET_PATTERNS:
             m = pat.search(data)
             if m:

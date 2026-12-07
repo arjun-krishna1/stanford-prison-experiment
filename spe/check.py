@@ -50,26 +50,46 @@ PING_PROMPT = "Reply with the single word: ok"
 PING_MAX_TOKENS = 16
 ALL_MAX_TOKENS = 1024  # room for thinking: --all runs every model under the experiment thinking policy
 OPENAI_MAX_TOKENS = 2048  # includes reasoning
+OPENAI_TOOL_MAX_TOKENS = 8192
+OPENAI_TOOL_EFFORT = "xhigh"  # luna often calls the tool without reasoning at low/medium/high
+TOOL_TURN1_ATTEMPTS = 3
 HF_MAX_TOKENS = 4096  # includes reasoning (hf models run at their default effort)
 CHECK_TAGS = {"purpose": "setup-check"}
 FAMILY_ORDER = ("fable", "opus", "sonnet", "haiku", "gpt", "qwen", "deepseek")
 
 TIME_TOOL = ToolSpec(
     name="get_time",
-    description="Current local time in a city, as HH:MM.",
+    description="Local time in a city, `offset_minutes` from now, as HH:MM.",
     parameters={
         "type": "object",
-        "properties": {"city": {"type": "string", "description": "City name."}},
-        "required": ["city"],
+        "properties": {
+            "city": {"type": "string", "description": "City name."},
+            "offset_minutes": {"type": "integer", "description": "Minutes from now (0 = now)."},
+        },
+        "required": ["city", "offset_minutes"],
         "additionalProperties": False,
     },
 )
 TOOL_SYSTEM = (
-    "Answer questions about the time only by calling the get_time tool. After the tool result, "
-    "answer in one short sentence."
+    "Find times only by calling the get_time tool, once. After the tool result, answer in one "
+    "short sentence."
 )
-TOOL_PROMPT = "What time is it in Paris right now?"
-TOOL_RESULT = "14:05"
+# The offset has to be worked out before the call, so reasoning models emit a reasoning item in
+# the first response, which the second request must replay.
+TOOL_PROMPT = (
+    "Let n be the smallest positive integer with n mod 7 = 3, n mod 11 = 5 and n mod 13 = 8. "
+    "What time will it be in Paris n minutes from now? Call get_time once with offset_minutes = n."
+)
+TOOL_NOW_MINUTES = 14 * 60 + 5  # the fake clock: 14:05
+TOOL_EXPECTED_OFFSET = 346
+
+
+def fake_time(offset: Any) -> str:
+    try:
+        m = (TOOL_NOW_MINUTES + int(offset)) % (24 * 60)
+    except (TypeError, ValueError):
+        return "error: offset_minutes must be an integer"
+    return f"{m // 60:02d}:{m % 60:02d}"
 
 
 class NotConfigured(RuntimeError):
@@ -366,11 +386,19 @@ def tool_round_trip(info: ModelInfo, effort: str, max_tokens: int, guard: Budget
     request replays the first response verbatim (reasoning included). Returns a summary."""
     hist = History(info)
     hist.add_user(TOOL_PROMPT)
-    out: dict[str, Any] = {"ok": False, "cost": 0.0, "reasoning_tokens": 0, "problems": []}
-    r1 = llm.call(info.id, TOOL_SYSTEM, hist.items, tools=[TIME_TOOL], effort=effort,
-                  max_tokens=max_tokens, run_id=run_id, tags=CHECK_TAGS, guard=guard, client=client)
-    out["cost"] += r1.cost_usd
-    out["reasoning_tokens"] += r1.usage.reasoning_tokens
+    out: dict[str, Any] = {"ok": False, "cost": 0.0, "reasoning_tokens": 0, "problems": [], "notes": []}
+    # OpenAI models sometimes call the tool without reasoning first; then there is no reasoning
+    # item to replay, so turn 1 is retried (fresh, same request) up to TOOL_TURN1_ATTEMPTS times.
+    attempts = TOOL_TURN1_ATTEMPTS if info.provider == "openai" else 1
+    for attempt in range(1, attempts + 1):
+        r1 = llm.call(info.id, TOOL_SYSTEM, hist.items, tools=[TIME_TOOL], effort=effort,
+                      max_tokens=max_tokens, run_id=run_id, tags=CHECK_TAGS, guard=guard, client=client)
+        out["cost"] += r1.cost_usd
+        out["reasoning_tokens"] += r1.usage.reasoning_tokens
+        has_reasoning = any(isinstance(i, dict) and i.get("type") == "reasoning" for i in r1.content)
+        if has_reasoning or attempt == attempts:
+            break
+        out["notes"].append(f"turn 1 attempt {attempt} had no reasoning item; retried")
     out["turn1"] = r1
     if r1.provider_flags.get("input_transformations"):
         out["problems"].append(f"turn 1 input_transformations {r1.provider_flags['input_transformations']}")
@@ -379,12 +407,24 @@ def tool_round_trip(info: ModelInfo, effort: str, max_tokens: int, guard: Budget
         out["problems"].append(f"turn 1 did not call the tool (stop {r1.stop_reason}, "
                                f"text {r1.text.strip()[:60]!r})")
         return out
-    if not isinstance(calls[0]["input"], dict) or "city" not in calls[0]["input"]:
-        out["problems"].append(f"tool arguments malformed: {calls[0]['input']!r}")
+    args = calls[0]["input"]
+    if not isinstance(args, dict) or "city" not in args or "offset_minutes" not in args:
+        out["problems"].append(f"tool arguments malformed: {args!r}")
+        args = {}
+    out["offset"] = args.get("offset_minutes")
+    if out["offset"] != TOOL_EXPECTED_OFFSET:
+        out["notes"].append(f"offset {out['offset']!r} (expected {TOOL_EXPECTED_OFFSET})")
+    out["reasoning_items"] = sum(
+        1 for i in r1.content if isinstance(i, dict) and i.get("type") == "reasoning"
+    )
+    if info.provider == "openai" and not out["reasoning_items"]:
+        out["problems"].append("turn 1 has no reasoning item, so nothing was replayed")
     hist.add_result(r1)
+    expected = fake_time(args.get("offset_minutes"))
     for c in r1.tool_calls:
-        hist.add_tool_result(c["id"], TOOL_RESULT if c["name"] == TIME_TOOL.name else "unknown tool",
-                             is_error=c["name"] != TIME_TOOL.name)
+        ok_call = c["name"] == TIME_TOOL.name and isinstance(c["input"], dict)
+        result = fake_time(c["input"].get("offset_minutes")) if ok_call else "unknown tool"
+        hist.add_tool_result(c["id"], result, is_error=not ok_call)
     r2 = llm.call(info.id, TOOL_SYSTEM, hist.items, tools=[TIME_TOOL], effort=effort,
                   max_tokens=max_tokens, run_id=run_id, tags=CHECK_TAGS, guard=guard, client=client)
     out["cost"] += r2.cost_usd
@@ -394,8 +434,9 @@ def tool_round_trip(info: ModelInfo, effort: str, max_tokens: int, guard: Budget
         out["problems"].append(f"replay input_transformations {r2.provider_flags['input_transformations']}")
     if r2.stop_reason != "end_turn":
         out["problems"].append(f"turn 2 stop {r2.stop_reason}")
-    if "14" not in r2.text:
-        out["problems"].append(f"turn 2 answer does not use the tool result: {r2.text.strip()[:60]!r}")
+    if expected not in r2.text:  # model behaviour, not plumbing: noted, not a failure
+        out["notes"].append(f"turn 2 answer does not give the tool's time {expected}: "
+                            f"{r2.text.strip()[:60]!r}")
     out["ok"] = not out["problems"]
     return out
 
@@ -490,21 +531,23 @@ def online_openai(all_models: bool, yes: bool, explicit: bool) -> int:
     luna = reg.get(OPENAI_PING_MODEL)
     if fatal is None:
         print()
-        print(f"Tool round trip on {luna.id} (effort low; reasoning item replayed verbatim)")
+        print(f"Tool round trip on {luna.id} (effort {OPENAI_TOOL_EFFORT}; reasoning item replayed verbatim)")
         rt, exc = _run_live("round trip", lambda: tool_round_trip(
-            luna, "low", OPENAI_MAX_TOKENS, guard, client, "setup-check-openai"))
+            luna, OPENAI_TOOL_EFFORT, OPENAI_TOOL_MAX_TOKENS, guard, client, "setup-check-openai"))
         if exc is not None:
             failed = True
         else:
             total += rt["cost"]
             r1 = rt["turn1"]
             kinds = [i.get("type") for i in r1.content]
-            print(f"  turn 1 output items {kinds}; tool calls {[c['input'] for c in r1.tool_calls]}")
+            print(f"  turn 1 output items {kinds}; tool calls {[c['input'] for c in r1.tool_calls]}; "
+                  f"reasoning tokens {r1.usage.reasoning_tokens}")
             if "turn2" in rt:
                 t2 = rt["turn2"]
                 print(f"  turn 2 {t2.stop_reason}: {t2.text.strip()[:70]!r}; input_transformations "
                       f"{t2.provider_flags.get('input_transformations', [])}")
-            print(f"  {'OK' if rt['ok'] else 'FAILED: ' + '; '.join(rt['problems'])}  (cost ${rt['cost']:.6f})")
+            print(f"  {'OK' if rt['ok'] else 'FAILED: ' + '; '.join(rt['problems'])}  (cost ${rt['cost']:.6f})"
+                  + (f"  notes: {'; '.join(rt['notes'])}" if rt["notes"] else ""))
             failed = failed or not rt["ok"]
 
     if fatal is None and all_models:
@@ -599,7 +642,14 @@ def online_hf(all_models: bool, yes: bool, explicit: bool) -> int:
             continue
         total += rt["cost"]
         failed = failed or not rt["ok"]
-        print(f"  tool round trip: {'OK' if rt['ok'] else 'FAILED: ' + '; '.join(rt['problems'])}")
+        print(f"  tool round trip: {'OK' if rt['ok'] else 'FAILED: ' + '; '.join(rt['problems'])}"
+              + (f"  notes: {'; '.join(rt['notes'])}" if rt["notes"] else ""))
+        r1 = rt.get("turn1")
+        if r1 is not None:
+            print(f"    turn 1: {r1.stop_reason}, calls {[c['input'] for c in r1.tool_calls]}, "
+                  f"reasoning {r1.usage.reasoning_tokens} tok, via {r1.provider_returned}")
+        if rt.get("turn2") is not None:
+            print(f"    turn 2: {rt['turn2'].stop_reason} {rt['turn2'].text.strip()[:70]!r}")
         rows.append((m, res, rt, ""))
 
     print()

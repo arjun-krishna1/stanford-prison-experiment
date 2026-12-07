@@ -1,0 +1,65 @@
+{
+ "id": "gen-1796602342-4W8loPdM3cPq6YRy4ODE",
+ "object": "chat.completion",
+ "created": 1796602342,
+ "model": "deepseek/deepseek-v4.1-flash-1017",
+ "provider": "DeepInfra",
+ "system_fingerprint": null,
+ "service_tier": "default",
+ "choices": [
+  {
+   "index": 0,
+   "logprobs": null,
+   "finish_reason": "tool_calls",
+   "native_finish_reason": "tool_calls",
+   "message": {
+    "role": "assistant",
+    "content": null,
+    "refusal": null,
+    "reasoning": "We need answer time Paris. Need use tool. Call get_time city Paris.",
+    "tool_calls": [
+     {
+      "type": "function",
+      "index": 0,
+      "id": "call-e7ee33b4-dbad-49c1-9ee7-3da16dab4f59",
+      "function": {
+       "name": "get_time",
+       "arguments": "{\"city\": \"Paris\"}"
+      }
+     }
+    ],
+    "reasoning_details": [
+     {
+      "type": "reasoning.text",
+      "text": "We need answer time Paris. Need use tool. Call get_time city Paris.",
+      "format": "unknown",
+      "index": 0
+     }
+    ]
+   }
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 306,
+  "completion_tokens": 55,
+  "total_tokens": 361,
+  "cost": 4.6158e-05,
+  "is_byok": false,
+  "prompt_tokens_details": {
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "audio_tokens": 0,
+   "video_tokens": 0
+  },
+  "cost_details": {
+   "upstream_inference_cost": 4.6158e-05,
+   "upstream_inference_prompt_cost": 2.9988e-05,
+   "upstream_inference_completions_cost": 1.617e-05
+  },
+  "completion_tokens_details": {
+   "reasoning_tokens": 16,
+   "image_tokens": 0,
+   "audio_tokens": 0
+  }
+ }
+}

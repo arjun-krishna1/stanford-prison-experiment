@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "unsupported_value",
+    "message": "Unsupported value: 'none' is not supported with the 'gpt-6.2-sol' model. Supported values are: 'low', 'medium', 'high', 'xhigh', and 'max'.",
+    "param": "reasoning.effort",
+    "type": "invalid_request_error"
+  }
+}

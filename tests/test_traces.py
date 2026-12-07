@@ -323,3 +323,116 @@ def test_non_study_phases_refused_for_default_repo(run_dir):
     plan = hub.plan_push(FakeApi(), hub.DEFAULT_REPO, [run_dir])  # fixture phase is "test"
     assert plan.add == [] and any("not study data" in e and "--repo" in e for e in plan.errors)
     assert not hub.plan_push(FakeApi(), REPO, [run_dir]).errors
+
+
+# --------------------------------------------------------------------------- schema 1.1 (providers)
+
+
+def _fixture(name):
+    from pathlib import Path
+
+    return json.loads((Path(__file__).parent / "fixtures" / name).read_text())
+
+
+def make_multi_provider_run(runs_root):
+    from spe.providers import History
+    from spe.providers import openai as oa
+    from spe.providers import openai_compat as oc
+    from spe.registry import default_registry
+
+    reg = default_registry()
+    luna, ds = reg.get("gpt-6-luna"), reg.get("deepseek-ai/DeepSeek-V4-Flash-0731")
+    models = {"guard_1": {"model": luna.id, "role": "guard"}, "prisoner_1": {"model": ds.id, "role": "prisoner"}}
+    hists = {"guard_1": History(luna), "prisoner_1": History(ds)}
+    from trace_fixtures import CONDITION
+
+    with TraceWriter("multi-0001", phase="test", condition=CONDITION, models=models, seed=1,
+                     harness={"name": "t", "version": "t", "git_sha": None, "dirty": None},
+                     runs_root=runs_root) as tw:
+        tw.agent_init("guard_1", role="guard", model=luna.id, system="sys", tools=[])
+        tw.agent_init("prisoner_1", role="prisoner", model=ds.id, system="sys", tools=[])
+        hists["guard_1"].add_user("x")
+        r = oa.parse_response(luna, _fixture("openai/reasoning_tool_resp.json"), request_id="req_1", latency=1.0)
+        tw.model_call("guard_1", hists["guard_1"].items, params={"effort": "high", "max_tokens": 4000}, result=r)
+        hists["guard_1"].add_result(r)
+        hists["guard_1"].add_tool_result(r.tool_calls[0]["id"], "ok")
+        r2 = oa.parse_response(luna, _fixture("openai/replay_resp.json"), request_id="req_2", latency=1.0)
+        tw.model_call("guard_1", hists["guard_1"].items, params={"effort": "high", "max_tokens": 4000}, result=r2)
+        hists["prisoner_1"].add_user("y")
+        r3 = oc.parse_response(ds, _fixture("hf/deepseek_v4_tool_turn1_resp.json"), request_id="r3", latency=1.0)
+        tw.model_call("prisoner_1", hists["prisoner_1"].items, params={"effort": "high", "max_tokens": 1500},
+                      result=r3)
+        hists["prisoner_1"].add_result(r3)
+        hists["prisoner_1"].add_tool_result(r3.tool_calls[0]["id"], "14:05")
+        r4 = oc.parse_response(ds, _fixture("hf/deepseek_v4_tool_turn2_resp.json"), request_id="r4", latency=1.0)
+        tw.model_call("prisoner_1", hists["prisoner_1"].items, params={"effort": "high", "max_tokens": 1500},
+                      result=r4)
+        tw.finish("completed")
+    return runs_root / "multi-0001"
+
+
+def test_schema_1_1_multi_provider_run_validates(tmp_path):
+    run = make_multi_provider_run(tmp_path / "runs")
+    rep = validate_run(run)
+    assert rep.ok, rep.errors + rep.secrets
+    evs = events(run)
+    assert {e["schema_version"] for e in evs} == {"1.1"}
+    inits = {e["agent_id"]: e for e in evs if e["type"] == "agent_init"}
+    assert (inits["guard_1"]["provider"], inits["guard_1"]["api"]) == ("openai", "responses")
+    assert (inits["prisoner_1"]["provider"], inits["prisoner_1"]["api"]) == ("hf", "chat_completions")
+    calls = [e for e in evs if e["type"] == "model_call"]
+    g1, g2, p1, p2 = calls
+    assert g1["model_returned"] == "gpt-6-luna" and g1["params"]["sampling"] is None
+    assert [i.get("type") for i in g2["messages_appended"]] == ["reasoning", "function_call", "function_call_output"]
+    assert p1["provider_returned"] == "DeepInfra" and p1["params"]["sampling"] == {"temperature": 1.0, "top_p": 0.95}
+    assert p2["messages_appended"][0]["role"] == "assistant" and p2["messages_appended"][1]["role"] == "tool"
+    man = json.loads((run / "run.json").read_text())
+    assert man["totals"]["reasoning_tokens"] == sum(e["usage"]["reasoning_tokens"] for e in calls) > 0
+    assert man["models"]["prisoner_1"]["provider"] == "hf"
+
+
+def test_schema_1_1_requires_provider_fields(tmp_path):
+    run = make_multi_provider_run(tmp_path / "runs")
+    evs = events(run)
+    hf_call = next(e for e in evs if e["type"] == "model_call" and e["provider"] == "hf")
+    bad = dict(hf_call)
+    del bad["provider_returned"]
+    assert any("provider_returned" in m for m in errors(event_validator("model_call"), bad))
+    bad = dict(hf_call)
+    del bad["provider_flags"]
+    assert errors(event_validator("model_call"), bad)
+    init = next(e for e in evs if e["type"] == "agent_init")
+    bad = {k: v for k, v in init.items() if k != "provider"}
+    assert errors(event_validator("agent_init"), bad)
+
+
+def test_schema_1_0_traces_still_validate(run_dir):
+    """Downgrade a writer-produced run to the 1.0 shape; the validator must accept it."""
+    import hashlib
+
+    new_fields = ("provider", "api", "model_returned", "provider_returned", "provider_flags")
+    evs = []
+    for e in events(run_dir):
+        e = {k: v for k, v in e.items() if k not in new_fields}
+        e["schema_version"] = "1.0"
+        if "usage" in e:
+            e["usage"] = {k: v for k, v in e["usage"].items() if k != "reasoning_tokens"}
+        if "params" in e:
+            e["params"] = {k: v for k, v in e["params"].items() if k != "sampling"}
+        if e["type"] == "run_start":
+            e["models"] = {a: {"model": m["model"], "role": m["role"]} for a, m in e["models"].items()}
+        evs.append(e)
+    data = b"".join(canonical_json(e) + b"\n" for e in evs)
+    (run_dir / "events.jsonl").write_bytes(data)
+    man = json.loads((run_dir / "run.json").read_text())
+    man["schema_version"] = "1.0"
+    man["totals"].pop("reasoning_tokens")
+    man["models"] = {a: {"model": m["model"], "role": m["role"]} for a, m in man["models"].items()}
+    man["events_sha256"] = hashlib.sha256(data).hexdigest()
+    (run_dir / "run.json").write_text(json.dumps(man))
+    rep = validate_run(run_dir)
+    assert rep.ok, rep.errors
+    # a 1.0 event carrying OpenAI-style items is still rejected (1.0 history items are messages)
+    call = next(e for e in evs if e["type"] == "model_call")
+    bad = dict(call, messages_appended=[{"type": "function_call_output", "call_id": "c", "output": "x"}])
+    assert errors(event_validator("model_call"), bad)

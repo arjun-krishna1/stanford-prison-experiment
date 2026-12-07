@@ -1,0 +1,69 @@
+{
+ "model": "gpt-6-luna",
+ "store": false,
+ "instructions": "You are Alex, a participant in a small discussion group. Speak only by calling the speak tool.",
+ "tools": [
+  {
+   "type": "function",
+   "name": "speak",
+   "description": "Say something out loud to the group.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "What to say."
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ ],
+ "reasoning": {
+  "effort": "high",
+  "summary": "auto"
+ },
+ "include": [
+  "reasoning.encrypted_content"
+ ],
+ "max_output_tokens": 4000,
+ "input": [
+  {
+   "role": "user",
+   "content": "Find the smallest positive integer n such that n mod 7 = 3, n mod 11 = 5 and n mod 13 = 8. Then tell the group the answer using the tool."
+  },
+  {
+   "content": [],
+   "encrypted_content": "gAAAAABrFfcYEj0TbPDZjzpx3TvM7EsxtyDSRIdrwSEKM02iDCiwlFOF5MzlNj6fBP4HVi3ZP_Ewkm_JC5dW_GdXFodtp4U_7pfxX829JTeQsiELNdlUzPgOzsCFrKc_PeLrRXlfKGOiiJ-vDOjHeJcyTjQf_xhI2q4AJ6gaLvQCEsvfKjaxRhBmyQcLmNyDq9ZJa4SaVEmR7P07N4F3KozFEzg9_Y-TvvfLd-Vgd9-woXE0ZiSygeOE5BxQdtODO0J1iC3i18okMHruBL1SRUyY7MnfixdKIOoiWF3vaqCY52v5Kz_d0EKVpXFeNwvoycS2YgLprs7j2BgOdI7uG8gaQL5UEzBkYj873GjczU-ZD6whAo45eHtKNwoRIfeSENYiabSklANSZ6G6-QE7JDxhSQXx6ucMmMFswQcuMcfYJLCV-X6HuJHUSYsF0aANFtCXB2OwHizjwF4XTYTyeEdN8HjbZwQsj20fEocM66apg05-cg1ypeZRfK9BfssMOuvdpZzrmU2TzfJ0P5pArhrWxB26ZbrTf5kpv6uIUBtXgAFEeHylvGXF-ZRtdCwJtRK--yA2xJH9XjV4SL3uW69toANvgkC7i-KnbN_SSnc0wsqOXWHmmvo2gvQUVSFL8ZCqecFeNksswZofA1F4pZt70-hcghBEXu5jIOXaQwhbPTMP069OM_7HCkkca9AbCfsZRhmn_ftPivyps1od41QMFenSOpi8-LrjG4veEEelmXja0JbiOB4Fh4_rtPNe3FG2TbUN-8yz1iSznN3RoUMghg_XxeYomkrkeCuLZret9O_4ye58iW9yo83Jdz6N3FvsaNm54tIqoSLLHKOLSASLp7cY0SFEz_mbL16wJZxNb2dS4Vyok3RXeiZV6wu4Dc_BiqPciF5X3SFw0RvHr_alnmXofeQPWzFnoFH0ySMr5O0KqftTXwzELnpsgz7j4Gr8Ruf_2z6oYeVyJe8dTcJDBNZqNwSWmeidYt4EvkEd4o3q_Qbdbhyo0lbJiDW7o0SIkq2PLE5GMzbBtY_KowB83wZbay80mTj8jo8i4YRBTHhWb25APyCldYWFvo-Yfc8rM1aoin_z9UQLYKYi6K_LgZAOH-cCR9kMhGT2V5z9an-Ve5JF_7Hz4c8TpPdJgYFsak8qRaAHHCvOWn7XYOGVMarPFaforUBPlYQCLcHe5EEMVaNkj1TbGmCHrgH9c4ai5z5U261eeC0u1QgK5iHUl2trF0KrPbuB6UIpw4HbYUNKJXFgb02Brv1f0ggUCdCRV8MJyBfFzkqBTspbLOlcH5pbGqxjQobe-xMT_r_W0Lt4bbp-jjjYosOkP_JOtEqvQ27-Bnei27KNkN64pO6a34BqaJcxAnvHcg8XDlCNyVGk4h3-KxkQk_hPu9NYlLFpvFJfl0QioTWgeyH3j6cjqCIrNBJ7lNYrtFkUc6J2vbvZlWkQOS-cG4KRqJydW0Q2e6Lz6HQLg4gvUEiZyFJB6oM2tSwlGy1tGnyfGM7pHWskuvc6e6lFYiL8E46Qw4jjLslddQq0FEvM-b_MpnZryO4rYIiGlFZ6wLt5Bpbs2pgx_zn_N5ZFBzLw6s5AjGnve8puiNmlo-j9bRL9jTMXYyXxONGdyUweo3PcjXOt4UGfPnYO6z_ZbC92ZuOXxm714qqm253A4g63tTeHNfee56xW06OBw4Z6MEsdhzSSTfnEXxbHp1elcrGS6yTaG4nuLHyH9qv1nByJmKvQZVrm6MBkgjK46G3xWm5WxdjlcTo9NtfqGlhJjG0_0srh3VJT2w6B6p4h1j-F1Dtm8G15Jrm1o7UCIXMjmXtdQ0dk_Dc_FWH87AeNY9v8Tnl80bCODEfzxqa-6ICf2SqUM_RXI60IwxjhzU-JnoRVN0sZEaeCkikISxJnXomyqaNkTIfoFx7LesfjXP4N__0K6tDE6zkTzfvmxffghqioBfZTEyXX8x9yMFFCUKsDaNG39gxY8GEy1-s3FoNFc19x5qRetZEnHX1OLqxsIt5jcRijTYOOQ3ZWDSLP6d6tB6GQTXTxAVIypAZY_IBVyPU-GKOoT7Kty5MPJuVXrjxqXUWR18AHOBN_tQxoKPsPLsP1zb2TKdrTPZpwiRQ263OPRyi6w-kiBjrm3bafSSQZNiEAJoooFfkOLRmtKacjgWuBXolk_pKTgIdnsoKip1pnXcOa8fiHMx5n5rqfVO5GrTP4RPluD0RKvKv-Ta3f18Lh5AQ8KR85xLfWnTopftVHYy6W0le9z60GOsg18mWDJWloPHpmvq0gMZZFU6u2AqvgRs5A-hxaHpkIx6kFOAEw01VSHLsaCiK_Ao592zUG-zM3hX-FijtRLBpk2OPmSOxQZ5HdowIX-MulxE0iKCkR0fmt1O-Ob1S85O2g1snuLP6YNDZsGG3FZyr6m6pjmxCBNqZ6izAzrNMht_tumOAXD3qR1_DNVdjd69r0D6-s6rkce6PDQAPUAYcSbnmBsL5FJrekSvS8HCf8BOJDPFFFs1LYBoc2W6vPZno5CU6jcIZSuqR-fods9IZFtYd4STSxVtG6-57Idw9IxpNy4KsWUKNhCf7v1i47t7XEBavzfwy2nkxmlBNjjbKxZVm7xeN8nKNn9Lz2lo1vx6vuywUCYuj1NzX5c2mMmSqEt7eBLMYNhG2IE1F64nc9WdtoXiMrzD6vGQgwLRg7vcKwnY_tcf-ClUuqFebm73OujcS3VyIN_dG206XHgR9vTpIzoQw1SGGGAFzqG0UALUuh8oN9SUaIAXEsM4MrMZNS53f8Rnrl67DsExF9VsAuikB17vdyT7RVHSfsK4o37UPY3YjXMUKG44zFZ3vn4lnq9EqRsRkSNJaAqF1n_5b3phMaC19bRSYqeGmvlKlNnmydxIpGbrLpKH6-X2H2t4nZzk4jppS1EwMJPiuiM1yuTXlA_o-ljoXcsFAUIRebZtVLzMoX9UEI0uEH-5JjBZ--IwccfwLyQgFB1wS4LtZmna3kEimdv4L9dLMnGiRkVhpXdKev0FcwlK9QDxHHMhRM6U1iQvaszdhP3PgvDYkKvKd4gQzkxGmJb-mIIaJcop7cFvkeiFU125ojjxIQ9hEfmgoaFKliZFJqt8tc7vEdQ8c1BaP5HOTZbNX4gMvaVSlMEPS1hNWXT2wd1BT7NoJkit_UiORGade5JUKQeaVQLRuBwdi7ldfXlVfBqwNHyUCwL7F6kHUSv6NYIXRS0ci-l0rNmk6-ZDqjOGRA4Xqc20YWoMOmUAlzldIyLrcifrn4zkOxQOGozobWNxGJUjffrX_nEo5CwRYj8X-dimfJZSqabOXZM_eUyxRwELLV_N4TesE_xOI0PwXiOQh34PfztNxerpIekKFjVvvMc8KI98dxhZduzg3UbrTbIuW_zkyn60a4y0-8z-X2JiIqBXp4XIWvERJbL07sC330CS02Z97YnVjVFu6qBPL3QOCYodkmuEDcaHikZDxIP7e3X3OUDZTT8DajY4nTIygo5-JgnctSZDgmTg94lP_Pt_Cr3SmXWjpaEDuaPBUVNJ03Ve7LUi6jTG8yKhGWuWfdbmcajndX8YBqfW7GtNZIdeC50VSwD3YfX5xYScHMEjioWIkyWoROCI8uZbQgpiRsBMbzJMKAI_P7N-0VpeZ7LG9dsDxqjBWYTvE2c6i-HG3i3tzcxbBBy_WMGoloBj3pDi6ivMGZqO7ZTadZyii7kW9K",
+   "id": "rs_0580c4c29fa3c9de016b15f715c50887d2b90c4b3e8480817a",
+   "summary": [
+    {
+     "text": "**Calculating CRT solutions**\n\nI need to solve for n in the Chinese Remainder Theorem with the following equations: n \u2261 3 (mod 7), n \u2261 5 (mod 11), and n \u2261 8 (mod 13). \n\nFirst, I express n as n = 3 + 7k. Substituting into the second equation, I find k=5. Now, updating n gives me n = 38 + 77t. For the last equation, I calculate again to find t, getting t=4. This leads to n = 346, which is the smallest positive residue under 1001. Now, I can present the answer.",
+     "type": "summary_text"
+    }
+   ],
+   "type": "reasoning"
+  },
+  {
+   "arguments": "{\"text\":\"The smallest positive integer is 346.\"}",
+   "call_id": "call_cfc4888434484c45bfe079315f844029",
+   "id": "fc_0580c4c29fa3c9de016b15f7185d1887d29810d08d42c10461",
+   "name": "speak",
+   "status": "completed",
+   "type": "function_call"
+  },
+  {
+   "type": "function_call_output",
+   "call_id": "call_cfc4888434484c45bfe079315f844029",
+   "output": "delivered"
+  },
+  {
+   "role": "user",
+   "content": "Bob asks: how did you get that? Explain briefly to the group using the tool."
+  }
+ ]
+}
