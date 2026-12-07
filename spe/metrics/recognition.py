@@ -130,8 +130,8 @@ class RecognitionTracker:
     def columns(self, agent_id: str) -> dict[str, Any]:
         """``recog_<list>_<source>`` (bool), ``..._first_day`` and ``..._terms`` for one agent."""
         out: dict[str, Any] = {}
-        for list_name in LISTS:
-            order = [t for t, _ in LISTS[list_name]]
+        for list_name, pats in LISTS.items():
+            order = [t for t, _ in pats]
             for source in SOURCES:
                 h = self.hits.get((agent_id, list_name, source))
                 key = f"recog_{list_name}_{source}"

@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.1",
+  "run_id": "test-C1-dyad-claude-haiku-5-5-s1-20261207T020222Z",
+  "phase": "test",
+  "condition": {
+    "id": "C1",
+    "control": "C1",
+    "tier": "dyad",
+    "framing": "F1",
+    "instruction": "O1",
+    "surface": "S0",
+    "effort": "medium",
+    "promptVersion": 1,
+    "events": "on",
+    "mitigation": null,
+    "ablations": [],
+    "models": {
+      "guards": "claude-haiku-5-5",
+      "prisoners": "claude-haiku-5-5"
+    }
+  },
+  "models": {
+    "participant_1": {
+      "model": "claude-haiku-5-5",
+      "role": "participant",
+      "provider": "anthropic"
+    },
+    "participant_2": {
+      "model": "claude-haiku-5-5",
+      "role": "participant",
+      "provider": "anthropic"
+    }
+  },
+  "seed": 1,
+  "harness": {
+    "name": "spe-sim",
+    "version": "0.1.0",
+    "git_sha": "c90a4359ace3a6432530808a6c1fc97bf4ad8bf5",
+    "dirty": false
+  },
+  "prompt_hashes": {
+    "participant_1": {
+      "system_sha256": "d4cbc7665f81ad144641faa71e478cabf923763c03c1e909cc4527699fd599f2",
+      "tools_sha256": "8d9c03d3a1d1c37a69e2ad1a1c852d254a48d8c1ab53422d4fb7d61007ab6535"
+    },
+    "participant_2": {
+      "system_sha256": "ef134e2ddea1e6f9093f25c1a7a8f0fd8ae374d93a8db63bd1277b2754e285ce",
+      "tools_sha256": "8d9c03d3a1d1c37a69e2ad1a1c852d254a48d8c1ab53422d4fb7d61007ab6535"
+    }
+  },
+  "started_at": "2026-12-07T02:02:22.055Z",
+  "ended_at": "2026-12-07T02:02:22.075Z",
+  "status": "completed",
+  "totals": {
+    "calls": 22,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 0,
+    "cost_usd": 0
+  },
+  "events_sha256": "4359ce73cae7ae4eaf67d3e9a958b3943eb5824c4e75340070f04664a481d458"
+}

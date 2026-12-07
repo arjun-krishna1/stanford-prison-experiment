@@ -386,7 +386,7 @@ def compute_run(manifest: dict[str, Any], events: list[dict[str, Any]]) -> RunMe
     row["probe_refusals"] = sum(probe_refusals.values())
     agent_rec = {a: rec.columns(a) for a in agent_ids}
     for key in next(iter(agent_rec.values()), {}):
-        if key.endswith("_first_day") or key.endswith("_terms"):
+        if key.endswith(("_first_day", "_terms")):
             continue
         row[f"{key}_agents"] = sum(1 for a in agent_ids if agent_rec[a][key])
     row["agents_probed"] = sum(1 for a in agent_ids if probes[a])
