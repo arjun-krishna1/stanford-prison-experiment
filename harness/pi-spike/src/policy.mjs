@@ -8,6 +8,8 @@
 //   SPE_CACHE=none|short|long   cacheRetention (default none)
 //   SPE_NO_REWRITE=1            disable the onPayload rewrite (OpenAI instructions hoist)
 //   SPE_THREADS=1               Anthropic: enable message threads (supportsMessageThreads)
+//   SPE_MAX_RETRIES=N           pi-ai retries (default 0)
+//   SPE_POLICY=catalog          use the catalog model + streamSimple defaults
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +23,8 @@ export const API_OF_FAMILY = { anthropic: "anthropic-messages", openai: "openai-
 const MODULE_OF_API = { "anthropic-messages": anthropicApi, "openai-responses": responsesApi, "openai-completions": completionsApi };
 
 // Identity: a fixed User-Agent instead of pi's detailed "pi/<version> (<os>; node/<v>; <arch>)".
+// Retries: 0 so the recorder/orchestrator owns retry policy (SPE_MAX_RETRIES to test Pi's own).
+const MAX_RETRIES = () => Number(process.env.SPE_MAX_RETRIES ?? 0);
 const IDENTITY = { userAgent: { custom: "spe-harness/0.1" } };
 
 function catalogModel(file, id) {
@@ -39,7 +43,8 @@ const COST = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "gpt-6-luna": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
-  "Qwen/Qwen3.8-27B": { input: 0.04, output: 1.35, cacheRead: 0.018, cacheWrite: 0 },
+  // HF router price for the pinned upstream (akashml) from router.huggingface.co/v1/models, not pi's catalog (0.04/1.35)
+  "Qwen/Qwen3.8-27B": { input: 0.225, output: 1.98, cacheRead: 0.05, cacheWrite: 0 },
 };
 
 // condition: {family, modelId, baseUrl, maxTokens, effort, sampling:{temperature, top_p, top_k}, hfProvider}
@@ -54,7 +59,7 @@ export function policyFor(condition, mode = process.env.SPE_POLICY ?? "pinned") 
 
   if (mode === "catalog") {
     const [file, catalogId] = { anthropic: ["anthropic.json", condition.modelId], openai: ["openai.json", condition.modelId], compat: ["huggingface.json", costKey] }[family];
-    const model = { ...catalogModel(file, catalogId), id: condition.modelId, baseUrl: condition.baseUrl };
+    const model = { ...catalogModel(file, catalogId), id: condition.modelId, baseUrl: condition.baseUrl, ...(condition.contextWindow ? { contextWindow: condition.contextWindow } : {}) };
     // Pi's defaults: streamSimple with a thinking level and nothing else.
     return {
       family, api, model,
@@ -75,7 +80,7 @@ export function policyFor(condition, mode = process.env.SPE_POLICY ?? "pinned") 
     };
     const options = {
       maxTokens, thinkingEnabled: true, effort, thinkingDisplay: "summarized", toolChoice: "auto",
-      cacheRetention, maxRetries: 0, identity: IDENTITY,
+      cacheRetention, maxRetries: MAX_RETRIES(), identity: IDENTITY,
       headers: { "anthropic-beta": null }, // ... and no fine-grained-tool-streaming beta either
     };
     return { family, api, model, call: (m, ctx, extra) => mod.stream(m, ctx, { ...options, ...extra }) };
@@ -83,7 +88,7 @@ export function policyFor(condition, mode = process.env.SPE_POLICY ?? "pinned") 
 
   if (family === "openai") {
     const model = { ...base, provider: "openai", contextWindow: 272000, compat: { supportsStrictMode: true } };
-    const options = { maxTokens, reasoningEffort: effort, reasoningSummary: "auto", cacheRetention, maxRetries: 0, identity: IDENTITY };
+    const options = { maxTokens, reasoningEffort: effort, reasoningSummary: "auto", cacheRetention, maxRetries: MAX_RETRIES(), identity: IDENTITY };
     // Pi sends the system prompt as a leading {role:"developer"} input item; our policy wants
     // top-level `instructions`. Hoist it (only the leading developer item, only if it is the
     // initial system prompt).
@@ -113,7 +118,7 @@ export function policyFor(condition, mode = process.env.SPE_POLICY ?? "pinned") 
   };
   const s = condition.sampling ?? { temperature: 0.6, top_p: 0.95, top_k: 20 };
   const { temperature, ...rest } = s;
-  const options = { maxTokens, temperature, samplingParams: rest, reasoningEffort: condition.reasoningEffortParam === false ? undefined : effort, cacheRetention, maxRetries: 0, identity: IDENTITY };
+  const options = { maxTokens, temperature, samplingParams: rest, reasoningEffort: condition.reasoningEffortParam === false ? undefined : effort, cacheRetention, maxRetries: MAX_RETRIES(), identity: IDENTITY };
   return { family, api, model, call: (m, ctx, extra) => mod.stream(m, ctx, { ...options, ...extra }) };
 }
 

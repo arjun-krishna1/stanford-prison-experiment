@@ -54,7 +54,7 @@ function observe({ sim, participantId, round }) {
 function applyTool({ sim, participantId, callId, name, input }) {
   if (toolCalls.has(callId)) {
     log({ event: "duplicate_tool_call", participantId, callId, name, input });
-    return { ...toolCalls.get(callId), duplicate: true };
+    return toolCalls.get(callId); // identical result; the repeat is only logged, never shown to the model
   }
   const s = simState(sim);
   let result;

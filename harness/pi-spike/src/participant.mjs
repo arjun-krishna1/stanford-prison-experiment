@@ -91,7 +91,7 @@ export function createParticipant({ cond, runDir, worldUrl, apiKey }) {
     initialState: { systemPrompt: cond.system, model: policy.model, tools, messages: restored },
     // Our stream function: the policy decides API module and options; the loop's own options
     // (sessionId, identity, thinking level, ...) are deliberately not forwarded.
-    streamFn: (model, context, options) => policy.call(model, context, { apiKey, fetch: recorderFetch, signal: options?.signal }),
+    streamFn: (model, context, options) => policy.call(model, context, { apiKey, fetch: recorderFetch, signal: options?.signal, ...(process.env.SPE_PASS_SESSION === "1" ? { sessionId: pid } : {}) }),
     toolExecution: "sequential",
   });
   agent.subscribe((ev) => { if (ev.type === "message_end") appendTrace({ ev: "message", message: ev.message }); });

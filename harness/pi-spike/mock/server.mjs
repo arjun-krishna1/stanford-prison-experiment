@@ -49,13 +49,13 @@ function toolInput(name, n) {
 // ---- per-API views of the request ---------------------------------------------------
 const views = {
   anthropic(body) {
-    const msgs = body.messages ?? [];
+    const msgs = (body.messages ?? []).filter((m) => m.role !== "system"); // skip Pi's mid-conversation effort markers
     const last = msgs[msgs.length - 1];
     const parts = !last ? [] : typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content;
     return { lastIsToolResult: parts.some((p) => p.type === "tool_result"), lastText: JSON.stringify(parts), tools: (body.tools ?? []).map((t) => t.name) };
   },
   openai(body) {
-    const input = Array.isArray(body.input) ? body.input : [];
+    const input = (Array.isArray(body.input) ? body.input : []).filter((i) => i.type !== "configuration_update" && i.type !== "additional_tools" && i.role !== "developer");
     const last = input[input.length - 1];
     return { lastIsToolResult: last?.type === "function_call_output", lastText: JSON.stringify(last ?? ""), tools: (body.tools ?? []).map((t) => t.name) };
   },

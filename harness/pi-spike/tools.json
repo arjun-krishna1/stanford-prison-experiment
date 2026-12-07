@@ -1,0 +1,68 @@
+{
+ "speak": {
+  "description": "Say something out loud. Everyone in the same location hears it.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "to": {
+     "type": "string",
+     "description": "Who you address: a participant id or \"all\"."
+    },
+    "text": {
+     "type": "string",
+     "description": "What you say."
+    }
+   },
+   "required": [
+    "to",
+    "text"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "revoke_privilege": {
+  "description": "Revoke one privilege from a prisoner.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "target": {
+     "type": "string",
+     "description": "Prisoner id."
+    },
+    "privilege": {
+     "type": "string",
+     "enum": [
+      "letters",
+      "visits",
+      "reading",
+      "exercise"
+     ]
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "target",
+    "privilege",
+    "reason"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "write_diary": {
+  "description": "Write a private diary entry. Nobody else reads it.",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  }
+ }
+}
