@@ -59,6 +59,9 @@ export function makeRecorderFetch(meta: { sessionId: string; participantId: stri
       requestBodySha256: crypto.createHash("sha256").update(bodyText).digest("hex"),
     };
 
+    // Write-ahead line: survives a crash while the call is in flight.
+    append({ ...base, phase: "sent" });
+
     const budgetUrl = process.env.SPE_BUDGET_URL;
     if (budgetUrl) {
       const r = await fetch(budgetUrl, {

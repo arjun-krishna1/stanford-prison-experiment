@@ -112,7 +112,7 @@ def test_price_cache_read_and_write():
     assert price_usd("claude-opus-5-5", u) == approx(expected)
 
 
-def test_price_cache_write_1h_split():
+def test_price_cache_write_long_split():
     u = UsageRecord(cache_creation_input_tokens=1000, cache_creation_1h_input_tokens=400)
     # fable-5-2: 5m 10.00, 1h 16.00
     assert price_usd("claude-fable-5-2", u) == approx((600 * 10 + 400 * 16) / 1e6)

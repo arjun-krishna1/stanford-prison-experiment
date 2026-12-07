@@ -10,7 +10,7 @@
 //        [--eve http://127.0.0.1:4030] [--world-port 4020] [--mock http://127.0.0.1:4010]
 //        [--mock-script nominal|thinking|text] [--veto guard_1:3,prisoner_1:5]
 //        [--context-window N] [--mock-latency-ms 0] [--mock-queue kind,kind]
-//        [--queue-at-round R] [--probe-after-round R]
+//        [--queue-at-round R] [--tool-delay-ms MS]
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -110,7 +110,11 @@ const world = http.createServer((req, res) => {
   req.on("end", () => {
     const body = raw ? JSON.parse(raw) : {};
     let out = { status: 404, body: {} };
-    if (req.url === "/tool") out = applyTool(body);
+    if (req.url === "/tool") {
+      out = applyTool(body);
+      // --tool-delay-ms: answer the tool call late (to crash eve between effect and checkpoint)
+      if (args["tool-delay-ms"]) return setTimeout(() => { res.writeHead(out.status, { "content-type": "application/json" }); res.end(JSON.stringify(out.body)); }, Number(args["tool-delay-ms"]));
+    }
     if (req.url === "/budget") {
       const allow = !VETO.has(`${body.participantId}:${body.callIndex}`);
       log("world.jsonl", { event: "budget_check", ...body, allow });

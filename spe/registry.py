@@ -20,7 +20,7 @@ EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 THINKING_STYLES = ("always_on", "default_on", "opt_in", "budget_tokens")
 THINKING_TYPES = ("adaptive", "disabled", "enabled", "between_tools")
 FAMILIES = ("fable", "opus", "sonnet", "haiku")
-PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
+PRICE_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_long")
 PER_MTOK = 1_000_000
 
 
@@ -37,8 +37,8 @@ class Prices:
     input: float
     output: float
     cache_read: float
-    cache_write_5m: float
-    cache_write_1h: float
+    cache_write: float
+    cache_write_long: float
 
 
 @dataclass(frozen=True)
@@ -167,8 +167,8 @@ def _prices(d: Any, where: str) -> Prices:
     p = Prices(**vals)
     if p.cache_read > p.input:
         raise RegistryError(f"{where}: cache_read price exceeds input price")
-    if not (p.input <= p.cache_write_5m <= p.cache_write_1h):
-        raise RegistryError(f"{where}: expected input <= cache_write_5m <= cache_write_1h")
+    if not (p.input <= p.cache_write <= p.cache_write_long):
+        raise RegistryError(f"{where}: expected input <= cache_write <= cache_write_long")
     return p
 
 
@@ -372,8 +372,8 @@ def price_usd(
     io_cost = u.input_tokens * p.input + u.output_tokens * p.output
     cache_cost = (
         u.cache_read_input_tokens * p.cache_read
-        + five_min * p.cache_write_5m
-        + one_hour * p.cache_write_1h
+        + five_min * p.cache_write
+        + one_hour * p.cache_write_long
     )
     if is_batch:
         io_cost *= reg.batch_discount

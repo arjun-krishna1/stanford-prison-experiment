@@ -114,7 +114,7 @@ def offline() -> int:
         if m.effort.unverified:
             eff += " (?)"
         print(f"{m.id:<20}{p.input:>8.2f}{p.output:>8.2f}{cell(p.cache_read, 'cache_read', d)}"
-              f"{cell(p.cache_write_5m, 'cache_write_5m', d)}{cell(p.cache_write_1h, 'cache_write_1h', d)}"
+              f"{cell(p.cache_write, 'cache_write', d)}{cell(p.cache_write_long, 'cache_write_long', d)}"
               f"  {m.context_window // 1000:>4}K  {eff:<31}{m.thinking.style:<14}"
               f"{'yes' if m.forced_tool_choice else 'no':<10}")
         if m.long_prompt_prices:
@@ -122,7 +122,7 @@ def offline() -> int:
             ld = tuple(x.removeprefix("long_prompt.") for x in d if x.startswith("long_prompt."))
             print(f"{'  >' + str(m.long_prompt_threshold // 1000) + 'K prompt':<20}{lp.input:>8.2f}"
                   f"{lp.output:>8.2f}{cell(lp.cache_read, 'cache_read', ld)}"
-                  f"{cell(lp.cache_write_5m, 'cache_write_5m', ld)}{cell(lp.cache_write_1h, 'cache_write_1h', ld)}")
+                  f"{cell(lp.cache_write, 'cache_write', ld)}{cell(lp.cache_write_long, 'cache_write_long', ld)}")
     print("(?) = effort levels not all confirmed in the docs for this model.")
     print("Sampling params (temperature/top_p/top_k): never sent; rejected on API version 2026-10-21.")
     print()

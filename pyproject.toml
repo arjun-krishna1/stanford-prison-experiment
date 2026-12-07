@@ -8,6 +8,7 @@ dependencies = [
     "anthropic>=2.17,<3",
     "huggingface-hub>=0.30",
     "jsonschema>=4.23",
+    "openai>=3.65,<4",
     "pyyaml>=6.0",
 ]
 

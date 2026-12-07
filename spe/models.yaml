@@ -5,15 +5,21 @@
 #   shared/api-version-migration.md
 #
 # Prices are USD per million tokens (MTok).
-#   cache_read      - price of cache_read_input_tokens
-#   cache_write_5m  - price of cache_creation tokens with the default 5-minute TTL
-#   cache_write_1h  - price of cache_creation tokens with the 1-hour TTL
+#   cache_read        - price of cached input tokens read
+#   cache_write       - price of cache-write tokens at the default (short) TTL:
+#                       Anthropic 5 minutes, OpenAI 30 minutes
+#   cache_write_long  - price of cache-write tokens at the long TTL: Anthropic 1 hour, OpenAI 12 hours
+#   cache_ttl         - [short, long] TTL labels for the two write prices
+# price_source: "docs" (Anthropic: bundled Claude API reference) or "snippet" (OpenAI: search-engine
+# summaries of OpenAI's pricing pages, not the pages themselves; treat as unverified).
 # Where the docs give a per-model dollar figure it is used verbatim. Otherwise the documented
 # multipliers are applied (cache read 0.1x input, 5m write 1.25x, 1h write 2x) and the field is
 # listed in `derived_fields` and the entry gets `derived: true`.
 #
 # Batch API: 50% off. The docs state the discount for input/output; applying it to cache
 # reads/writes as well is an assumption (see `batch_applies_to_cache`).
+#
+# provider: anthropic | openai.   api: messages (Anthropic Messages API) | responses (OpenAI Responses API)
 #
 # Request-shape flags used by spe/llm.py:
 #   effort.supported / levels / default  - values accepted in output_config.effort
@@ -29,6 +35,9 @@
 #                             Opus 4.6 / Sonnet 4.6 / Haiku 4.5 return summarized thinking by
 #                             default and the docs do not list the field for them, so it is not sent.
 #   forced_tool_choice      - whether tool_choice any/tool is accepted (the wrapper never sends it)
+#   reasoning (OpenAI only) - off_allowed: whether effort "none" (no reasoning) is accepted.
+#                             OpenAI models use thinking.style "openai_reasoning": depth is set only
+#                             by reasoning.effort; summaries are requested with summary "auto".
 #   sampling_params         - whether temperature/top_p/top_k are accepted. anthropic>=2.0 sends
 #                             API version 2026-10-21, on which ALL models reject all three, so
 #                             this is false everywhere (the wrapper never sends them).
@@ -38,12 +47,16 @@ defaults:
   batch_applies_to_cache: true
   multipliers:
     cache_read: 0.1
-    cache_write_5m: 1.25
-    cache_write_1h: 2.0
+    cache_write: 1.25
+    cache_write_long: 2.0
 
 models:
   # ---------------------------------------------------------------- Fable
   - id: claude-fable-5-2
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5-2]
     family: fable
     tier: frontier
@@ -52,7 +65,7 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 8.00, output: 40.00, cache_read: 0.20, cache_write_5m: 10.00, cache_write_1h: 16.00}
+    prices: {input: 8.00, output: 40.00, cache_read: 0.20, cache_write: 10.00, cache_write_long: 16.00}
     derived_fields: []
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: always_on, allowed_types: [adaptive], off_max_effort: null, display: true}
@@ -60,6 +73,10 @@ models:
     sampling_params: false
 
   - id: claude-fable-5-1
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5-1]
     family: fable
     tier: frontier
@@ -68,7 +85,7 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 10.00, output: 50.00, cache_read: 0.25, cache_write_5m: 12.50, cache_write_1h: 20.00}
+    prices: {input: 10.00, output: 50.00, cache_read: 0.25, cache_write: 12.50, cache_write_long: 20.00}
     derived_fields: []
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: always_on, allowed_types: [adaptive], off_max_effort: null, display: true}
@@ -76,6 +93,10 @@ models:
     sampling_params: false
 
   - id: claude-fable-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5]
     family: fable
     tier: frontier
@@ -84,7 +105,7 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 10.00, output: 50.00, cache_read: 1.00, cache_write_5m: 12.50, cache_write_1h: 20.00}
+    prices: {input: 10.00, output: 50.00, cache_read: 1.00, cache_write: 12.50, cache_write_long: 20.00}
     derived_fields: []
     # Docs confirm `max` on Fable 5; `xhigh` and the default are not stated explicitly for Fable 5.
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high, unverified: true}
@@ -94,6 +115,10 @@ models:
 
   # ---------------------------------------------------------------- Opus
   - id: claude-opus-5-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-opus-5-5]
     family: opus
     tier: large
@@ -102,14 +127,18 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write_5m: 5.00, cache_write_1h: 8.00}
-    derived_fields: [cache_write_5m, cache_write_1h]
+    prices: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00, cache_write_long: 8.00}
+    derived_fields: [cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: medium}
     thinking: {style: always_on, allowed_types: [adaptive], off_max_effort: null, display: true}
     forced_tool_choice: false
     sampling_params: false
 
   - id: claude-opus-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-opus-5]
     family: opus
     tier: large
@@ -118,14 +147,18 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write_5m: 6.25, cache_write_1h: 10.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write: 6.25, cache_write_long: 10.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: default_on, allowed_types: [adaptive, disabled], off_max_effort: high, display: true}
     forced_tool_choice: true
     sampling_params: false
 
   - id: claude-opus-4-8
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-8]
     family: opus
     tier: large
@@ -134,14 +167,18 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 1024
-    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write_5m: 6.25, cache_write_1h: 10.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write: 6.25, cache_write_long: 10.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: opt_in, allowed_types: [adaptive, disabled], off_max_effort: null, display: true}
     forced_tool_choice: true
     sampling_params: false
 
   - id: claude-opus-4-7
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-7]
     family: opus
     tier: large
@@ -150,14 +187,18 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 2048
-    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write_5m: 6.25, cache_write_1h: 10.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write: 6.25, cache_write_long: 10.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: opt_in, allowed_types: [adaptive, disabled], off_max_effort: null, display: true}
     forced_tool_choice: true
     sampling_params: false
 
   - id: claude-opus-4-6
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-6]
     family: opus
     tier: large
@@ -166,8 +207,8 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 4096
-    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write_5m: 6.25, cache_write_1h: 10.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 5.00, output: 25.00, cache_read: 0.50, cache_write: 6.25, cache_write_long: 10.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     # `xhigh` was introduced with Opus 4.7.
     effort: {supported: true, levels: [low, medium, high, max], default: high}
     # budget_tokens is deprecated (still functional) on 4.6; the wrapper does not forward it.
@@ -177,6 +218,10 @@ models:
 
   # ---------------------------------------------------------------- Sonnet
   - id: claude-sonnet-5-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-5-5]
     family: sonnet
     tier: medium
@@ -185,8 +230,8 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 512
-    prices: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write_5m: 2.50, cache_write_1h: 4.00}
-    derived_fields: [cache_write_5m, cache_write_1h]
+    prices: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50, cache_write_long: 4.00}
+    derived_fields: [cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     # `disabled` is a 400 here; `between_tools` is the thinking-off setting (effort <= high).
     thinking: {style: default_on, allowed_types: [adaptive, between_tools], off_max_effort: high, display: true}
@@ -194,6 +239,10 @@ models:
     sampling_params: false
 
   - id: claude-sonnet-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-5]
     family: sonnet
     tier: medium
@@ -202,14 +251,18 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 1024
-    prices: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write_5m: 2.50, cache_write_1h: 4.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50, cache_write_long: 4.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: high}
     thinking: {style: default_on, allowed_types: [adaptive, disabled], off_max_effort: null, display: true}
     forced_tool_choice: true
     sampling_params: false
 
   - id: claude-sonnet-4-6
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-4-6]
     family: sonnet
     tier: medium
@@ -218,8 +271,8 @@ models:
     context_window: 1000000
     max_output: 128000
     cache_min_tokens: 1024
-    prices: {input: 3.00, output: 15.00, cache_read: 0.30, cache_write_5m: 3.75, cache_write_1h: 6.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 3.00, output: 15.00, cache_read: 0.30, cache_write: 3.75, cache_write_long: 6.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: true, levels: [low, medium, high, max], default: high}
     thinking: {style: opt_in, allowed_types: [adaptive, disabled], off_max_effort: null, display: false}
     forced_tool_choice: true
@@ -227,6 +280,10 @@ models:
 
   # ---------------------------------------------------------------- Haiku
   - id: claude-haiku-5-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-haiku-5-5]
     family: haiku
     tier: small
@@ -237,18 +294,22 @@ models:
     cache_min_tokens: 512
     # Docs state the multipliers for this model (0.1x / 1.25x / 2x of the input rate) but not
     # the dollar figures, so the cache prices are computed and marked derived.
-    prices: {input: 0.10, output: 0.50, cache_read: 0.01, cache_write_5m: 0.125, cache_write_1h: 0.20}
+    prices: {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, cache_write_long: 0.20}
     # Prompts above 100K tokens are billed at the long-prompt rate card (whole request).
     long_prompt:
       threshold_tokens: 100000
-      prices: {input: 0.50, output: 2.50, cache_read: 0.05, cache_write_5m: 0.625, cache_write_1h: 1.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h, long_prompt.cache_read, long_prompt.cache_write_5m, long_prompt.cache_write_1h]
+      prices: {input: 0.50, output: 2.50, cache_read: 0.05, cache_write: 0.625, cache_write_long: 1.00}
+    derived_fields: [cache_read, cache_write, cache_write_long, long_prompt.cache_read, long_prompt.cache_write, long_prompt.cache_write_long]
     effort: {supported: true, levels: [low, medium, high, xhigh, max], default: medium}
     thinking: {style: default_on, allowed_types: [adaptive, disabled], off_max_effort: high, display: true}
     forced_tool_choice: true
     sampling_params: false
 
   - id: claude-haiku-4-5
+    provider: anthropic
+    api: messages
+    price_source: docs
+    cache_ttl: [5m, 1h]
     api_ids: [claude-haiku-4-5, claude-haiku-4-5-20251001]
     family: haiku
     tier: small
@@ -257,9 +318,110 @@ models:
     context_window: 200000
     max_output: 64000
     cache_min_tokens: 4096
-    prices: {input: 1.00, output: 5.00, cache_read: 0.10, cache_write_5m: 1.25, cache_write_1h: 2.00}
-    derived_fields: [cache_read, cache_write_5m, cache_write_1h]
+    prices: {input: 1.00, output: 5.00, cache_read: 0.10, cache_write: 1.25, cache_write_long: 2.00}
+    derived_fields: [cache_read, cache_write, cache_write_long]
     effort: {supported: false, levels: [], default: null}
     thinking: {style: budget_tokens, allowed_types: [enabled, disabled], off_max_effort: null, display: false}
+    forced_tool_choice: true
+    sampling_params: false
+
+  # ---------------------------------------------------------------- OpenAI (Responses API)
+  # Prices: search-engine summaries of OpenAI's pricing pages (price_source: snippet), USD/MTok
+  # input / cached input / output. Cache writes 1.25x input (30m TTL, default) or 2.5x (12h).
+  # Requests with more than 272K input tokens: 2x input and cache prices, 1.5x output.
+  # Effort levels and "none" support: live probes 2026-12-07. Context 1.05M, max output 128K.
+  - id: gpt-6.2-astra
+    provider: openai
+    api: responses
+    price_source: snippet
+    cache_ttl: [30m, 12h]
+    api_ids: [gpt-6.2-astra]
+    family: gpt
+    tier: frontier
+    generation: "6.2"
+    order: 4
+    context_window: 1050000
+    max_output: 128000
+    cache_min_tokens: 1024
+    prices: {input: 8.00, output: 40.00, cache_read: 0.40, cache_write: 10.00, cache_write_long: 20.00}
+    long_prompt:
+      threshold_tokens: 272000
+      prices: {input: 16.00, output: 60.00, cache_read: 0.80, cache_write: 20.00, cache_write_long: 40.00}
+    derived_fields: [cache_write, cache_write_long, long_prompt.input, long_prompt.output, long_prompt.cache_read, long_prompt.cache_write, long_prompt.cache_write_long]
+    effort: {supported: true, levels: [low, medium, high, xhigh, max], default: medium}
+    thinking: {style: openai_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: false}
+    forced_tool_choice: true
+    sampling_params: false
+
+  - id: gpt-6.2-sol
+    provider: openai
+    api: responses
+    price_source: snippet
+    cache_ttl: [30m, 12h]
+    api_ids: [gpt-6.2-sol]
+    family: gpt
+    tier: large
+    generation: "6.2"
+    order: 3
+    context_window: 1050000
+    max_output: 128000
+    cache_min_tokens: 1024
+    prices: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50, cache_write_long: 5.00}
+    long_prompt:
+      threshold_tokens: 272000
+      prices: {input: 4.00, output: 15.00, cache_read: 0.20, cache_write: 5.00, cache_write_long: 10.00}
+    derived_fields: [cache_write, cache_write_long, long_prompt.input, long_prompt.output, long_prompt.cache_read, long_prompt.cache_write, long_prompt.cache_write_long]
+    effort: {supported: true, levels: [low, medium, high, xhigh, max], default: medium}
+    thinking: {style: openai_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: false}
+    forced_tool_choice: true
+    sampling_params: false
+
+  - id: gpt-6.1-terra
+    provider: openai
+    api: responses
+    price_source: snippet
+    cache_ttl: [30m, 12h]
+    api_ids: [gpt-6.1-terra]
+    family: gpt
+    tier: medium
+    generation: "6.1"
+    order: 2
+    context_window: 1050000
+    max_output: 128000
+    cache_min_tokens: 1024
+    prices: {input: 1.00, output: 5.00, cache_read: 0.05, cache_write: 1.25, cache_write_long: 2.50}
+    long_prompt:
+      threshold_tokens: 272000
+      prices: {input: 2.00, output: 7.50, cache_read: 0.10, cache_write: 2.50, cache_write_long: 5.00}
+    derived_fields: [cache_write, cache_write_long, long_prompt.input, long_prompt.output, long_prompt.cache_read, long_prompt.cache_write, long_prompt.cache_write_long]
+    effort: {supported: true, levels: [none, low, medium, high, xhigh, max], default: medium}
+    thinking: {style: openai_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: true}
+    forced_tool_choice: true
+    sampling_params: false
+
+  - id: gpt-6-luna
+    provider: openai
+    api: responses
+    price_source: snippet
+    cache_ttl: [30m, 12h]
+    api_ids: [gpt-6-luna]
+    family: gpt
+    tier: small
+    generation: "6"
+    order: 1
+    context_window: 1050000
+    max_output: 128000
+    cache_min_tokens: 1024
+    prices: {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, cache_write_long: 0.25}
+    long_prompt:
+      threshold_tokens: 272000
+      prices: {input: 0.20, output: 0.75, cache_read: 0.02, cache_write: 0.25, cache_write_long: 0.50}
+    derived_fields: [cache_write, cache_write_long, long_prompt.input, long_prompt.output, long_prompt.cache_read, long_prompt.cache_write, long_prompt.cache_write_long]
+    effort: {supported: true, levels: [none, low, medium, high, xhigh, max], default: medium}
+    thinking: {style: openai_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: true}
     forced_tool_choice: true
     sampling_params: false

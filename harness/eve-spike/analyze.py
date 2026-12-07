@@ -91,7 +91,7 @@ def load(name):
         return []
 
 
-rec = [r for r in load("recorder.jsonl") if "requestBody" in r]
+rec = [r for r in load("recorder.jsonl") if "requestBody" in r and r.get("phase") != "sent"]
 turns = load("turns.jsonl")
 observations = {t["observation"] for t in turns}
 by_sess = collections.defaultdict(list)

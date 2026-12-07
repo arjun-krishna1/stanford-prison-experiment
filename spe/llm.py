@@ -242,7 +242,7 @@ def estimate_max_cost_usd(info: ModelInfo, request: Mapping[str, Any]) -> float:
     prices = info.prices
     if info.long_prompt_threshold is not None and in_tokens > info.long_prompt_threshold:
         prices = info.long_prompt_prices or prices
-    write_rate = max(prices.input, prices.cache_write_5m)
+    write_rate = max(prices.input, prices.cache_write)
     return (in_tokens * write_rate + request["max_tokens"] * prices.output) / 1_000_000
 
 
