@@ -21,6 +21,9 @@ EXPECTED_IO = {
     "claude-opus-4-7": (5, 25), "claude-opus-4-6": (5, 25), "claude-sonnet-5-5": (2, 10),
     "claude-sonnet-5": (2, 10), "claude-sonnet-4-6": (3, 15), "claude-haiku-5-5": (0.10, 0.50),
     "claude-haiku-4-5": (1, 5),
+    "gpt-6.2-astra": (8, 40), "gpt-6.2-sol": (2, 10), "gpt-6.1-terra": (1, 5), "gpt-6-luna": (0.10, 0.50),
+    "Qwen/Qwen3.8-27B": (0.15, 1.875), "deepseek-ai/DeepSeek-V4-Flash-0731": (0.06, 0.18),
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017": (0.098, 0.294),
 }
 
 
@@ -52,7 +55,7 @@ def test_request_shape_flags():
     reg = default_registry()
     for mid in ("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5"):
         assert reg.get(mid).forced_tool_choice is False
-    assert all(m.sampling_params is False for m in reg)
+    assert all(m.sampling_params is (m.provider == "hf") for m in reg)
     assert reg.get("claude-haiku-4-5").effort.supported is False
     assert reg.get("claude-haiku-4-5").thinking.style == "budget_tokens"
     for mid in ("claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5"):
@@ -79,7 +82,7 @@ def test_lookup_by_dated_id_and_unknown():
         (lambda r: r["models"][0]["thinking"].__setitem__("style", "sometimes"), "thinking style"),
         (lambda r: r["models"][0]["thinking"].__setitem__("allowed_types", ["adaptive", "disabled"]),
          "always_on"),
-        (lambda r: r["models"][0].__setitem__("family", "gpt"), "family"),
+        (lambda r: r["models"][0].__setitem__("family", "llama"), "family"),
         (lambda r: r["models"][0]["prices"].__setitem__("cache_read", 100), "cache_read price"),
         (lambda r: r["models"][1].__setitem__("order", r["models"][0]["order"]), "share order"),
         (lambda r: r["models"][0].__setitem__("forced_tool_choice", "no"), "true/false"),
@@ -180,7 +183,7 @@ def test_experiment_thinking_budget_style():
 def test_experiment_thinking_values_pass_request_shaping():
     from spe import llm
 
-    for m in default_registry():
+    for m in default_registry().for_provider("anthropic"):
         t = experiment_thinking(m)
         req = llm.build_request(m, system=None, messages=[{"role": "user", "content": "x"}],
                                 effort=m.effort.levels[-1] if m.effort.supported else None,

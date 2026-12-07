@@ -41,6 +41,12 @@
             "type": "object"
           },
           "description": "full tool list as sent"
+        },
+        "provider": {
+          "$ref": "defs.schema.json#/$defs/provider"
+        },
+        "api": {
+          "$ref": "defs.schema.json#/$defs/api"
         }
       },
       "required": [
@@ -50,6 +56,21 @@
         "system",
         "tools"
       ]
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.1"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "provider",
+          "api"
+        ]
+      }
     }
   ]
 }

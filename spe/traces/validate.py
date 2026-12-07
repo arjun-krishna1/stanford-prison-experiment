@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .canonical import sha256_hex
-from .schemas import EVENT_TYPES, SCHEMA_VERSION, errors, event_validator, run_validator
+from .schemas import EVENT_TYPES, SUPPORTED_SCHEMA_VERSIONS, errors, event_validator, run_validator
 from .writer import system_sha256
 
 SECRET_PATTERNS = (
@@ -57,7 +57,10 @@ def scan_secrets(run_dir: Path) -> list[str]:
 
 def _check_totals(rep: Report, manifest: dict, sums: dict) -> None:
     t = manifest.get("totals") or {}
-    for k in ("calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"):
+    keys = ["calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"]
+    if "reasoning_tokens" in t or manifest.get("schema_version") != "1.0":
+        keys.append("reasoning_tokens")
+    for k in keys:
         if t.get(k) != sums[k]:
             rep.err(f"run.json totals.{k}={t.get(k)} but events sum to {sums[k]}")
     if abs(float(t.get("cost_usd", -1)) - sums["cost_usd"]) > COST_TOLERANCE:
@@ -97,7 +100,7 @@ def validate_run(run_dir: str | Path, *, require_finished: bool = True) -> Repor
     history: dict[str, list] = {}
     next_call: dict[str, int] = {}
     sums = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0,
-            "cache_write_tokens": 0, "cost_usd": 0.0}
+            "cache_write_tokens": 0, "reasoning_tokens": 0, "cost_usd": 0.0}
     last_type = None
     lines = raw.split(b"\n")
     if lines and lines[-1] == b"":
@@ -121,21 +124,26 @@ def validate_run(run_dir: str | Path, *, require_finished: bool = True) -> Repor
             rep.err(f"{where}: seq {ev.get('seq')} != {i} (must start at 0 and increase by 1)")
         if ev.get("run_id") != run_id:
             rep.err(f"{where}: run_id {ev.get('run_id')!r} differs from run.json")
-        if ev.get("schema_version") != SCHEMA_VERSION:
+        if ev.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             rep.err(f"{where}: schema_version {ev.get('schema_version')!r}")
+        elif ev.get("schema_version") != manifest.get("schema_version"):
+            rep.err(f"{where}: schema_version {ev.get('schema_version')!r} differs from run.json")
         if i == 0 and etype != "run_start":
             rep.err(f"{where}: first event must be run_start")
         last_type = etype
         aid = ev.get("agent_id")
 
         if etype == "agent_init":
-            agents[aid] = {k: ev.get(k) for k in ("role", "model", "system", "tools")}
+            agents[aid] = {k: ev.get(k) for k in ("role", "model", "system", "tools", "provider")}
         elif etype == "model_call":
             if aid not in agents:
                 rep.err(f"{where}: model_call for {aid!r} before its agent_init")
                 continue
             if ev.get("model") != agents[aid]["model"]:
                 rep.err(f"{where}: model {ev.get('model')} differs from agent_init model {agents[aid]['model']}")
+            if ev.get("provider") != agents[aid].get("provider"):
+                rep.err(f"{where}: provider {ev.get('provider')} differs from agent_init provider "
+                        f"{agents[aid].get('provider')}")
             if ev.get("call_index") != next_call.get(aid, 0):
                 rep.err(f"{where}: call_index {ev.get('call_index')} != expected {next_call.get(aid, 0)}")
             next_call[aid] = next_call.get(aid, 0) + 1
@@ -160,6 +168,7 @@ def validate_run(run_dir: str | Path, *, require_finished: bool = True) -> Repor
             sums["output_tokens"] += u.get("output_tokens", 0)
             sums["cache_read_tokens"] += u.get("cache_read_input_tokens", 0)
             sums["cache_write_tokens"] += u.get("cache_creation_input_tokens", 0)
+            sums["reasoning_tokens"] += u.get("reasoning_tokens", 0)
             sums["cost_usd"] += float(ev.get("cost_usd") or 0)
 
     if require_finished and last_type != "run_end":

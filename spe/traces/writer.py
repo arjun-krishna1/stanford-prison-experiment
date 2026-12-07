@@ -23,7 +23,18 @@ from .schemas import RUN_STATUSES, SCHEMA_VERSION
 
 DEFAULT_RUNS_ROOT = Path(__file__).resolve().parents[2] / "runs"
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
-                "cache_creation_1h_input_tokens")
+                "cache_creation_1h_input_tokens", "reasoning_tokens")
+
+
+def _provider_of(model: str) -> tuple[str, str, Any]:
+    """(provider, api, ModelInfo|None) for a registry model; unknown models count as anthropic."""
+    from ..registry import UnknownModelError, default_registry
+
+    try:
+        info = default_registry().get(model)
+    except UnknownModelError:
+        return "anthropic", "messages", None
+    return info.provider, info.api, info
 
 
 class TraceError(RuntimeError):
@@ -48,6 +59,15 @@ def usage_dict(usage: Any) -> dict[str, int]:
         return zero_usage()
     src = usage if isinstance(usage, Mapping) else {k: getattr(usage, k, 0) for k in TOKEN_FIELDS}
     return {k: int(src.get(k) or 0) for k in TOKEN_FIELDS}
+
+
+def _response(result: Any) -> dict[str, Any]:
+    out = {"content": result.content, "stop_reason": result.stop_reason,
+           "stop_details": result.stop_details}
+    if getattr(result, "provider", "anthropic") != "anthropic":
+        out["raw_status"] = getattr(result, "raw_status", None)
+        out["refusal_kind"] = getattr(result, "refusal_kind", None)
+    return out
 
 
 def _git_info(repo: Path) -> tuple[str | None, bool | None]:
@@ -98,14 +118,15 @@ class TraceWriter:
         self._history: dict[str, list[Any]] = {}  # full JSON history sent at the agent's last call
         self._call_index: dict[str, int] = {}
         self._totals = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0,
-                        "cache_write_tokens": 0, "cost_usd": 0.0}
+                        "cache_write_tokens": 0, "reasoning_tokens": 0, "cost_usd": 0.0}
         self._finished = False
         self.manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "run_id": run_id,
             "phase": phase,
             "condition": to_jsonable(dict(condition)),
-            "models": {a: {"model": m["model"], "role": m["role"]} for a, m in models.items()},
+            "models": {a: {"model": m["model"], "role": m["role"], "provider": _provider_of(m["model"])[0]}
+                       for a, m in models.items()},
             "seed": seed,
             "harness": dict(harness) if harness else default_harness(),
             "prompt_hashes": {},
@@ -144,13 +165,18 @@ class TraceWriter:
         t["output_tokens"] += usage["output_tokens"]
         t["cache_read_tokens"] += usage["cache_read_input_tokens"]
         t["cache_write_tokens"] += usage["cache_creation_input_tokens"]
+        t["reasoning_tokens"] += usage["reasoning_tokens"]
         t["cost_usd"] += float(cost)
 
     # ------------------------------------------------------------------ events
     def agent_init(self, agent_id: str, *, role: str, model: str, system: str | Sequence[Any],
                    tools: Sequence[Any] = ()) -> dict[str, Any] | None:
-        """Emit agent_init the first time and whenever role/model/system/tools change."""
-        state = {"role": role, "model": model, "system": to_jsonable(system), "tools": to_jsonable(list(tools))}
+        """Emit agent_init the first time and whenever role/model/system/tools change.
+
+        `provider` and `api` come from the registry entry for `model`."""
+        provider, api, _ = _provider_of(model)
+        state = {"role": role, "model": model, "provider": provider, "api": api,
+                 "system": to_jsonable(system), "tools": to_jsonable(list(tools))}
         if self._agents.get(agent_id) == state:
             return None
         self._agents[agent_id] = state
@@ -176,10 +202,13 @@ class TraceWriter:
         latency_s: float | None = None,
         error: Mapping[str, str] | BaseException | None = None,
     ) -> dict[str, Any]:
-        """Record one request. `messages` is the FULL messages list that was sent.
+        """Record one request. `messages` is the FULL provider-native history that was sent
+        (`messages_appended` then holds the history items appended since the previous call:
+        messages for Anthropic, Responses items for OpenAI, chat messages for hf).
 
         Pass `result` (a spe.llm.CallResult) for a successful call; for a failed call pass
-        `error` (an exception or {type, message}).
+        `error` (an exception or {type, message}). For hf models `params["sampling"]` defaults to
+        the registry's sampling settings (what spe.llm sends).
         """
         if agent_id not in self._agents:
             raise TraceError(f"model_call for {agent_id!r} before its agent_init")
@@ -188,13 +217,21 @@ class TraceWriter:
         prev = self._history.get(agent_id, [])
         if full[: len(prev)] != prev:
             raise TraceError(f"{agent_id}: history is not append-only (earlier messages changed)")
+        model_returned = provider_returned = None
+        provider_flags: dict[str, Any] = {}
         if result is not None:
             model = getattr(result, "requested_model", None) or model
-            response = {"content": result.content, "stop_reason": result.stop_reason,
-                        "stop_details": result.stop_details}
+            response = _response(result)
             usage, cost_usd = result.usage, result.cost_usd
             request_id, latency_s = result.request_id, result.latency_s
+            model_returned = getattr(result, "model", None)
+            provider_returned = getattr(result, "provider_returned", None)
+            provider_flags = dict(getattr(result, "provider_flags", None) or {})
         model = model or agent["model"]
+        _, _, info = _provider_of(model)
+        sampling = params.get("sampling")
+        if sampling is None and info is not None and info.provider == "hf":
+            sampling = dict(info.sampling or {})
         if model != agent["model"]:
             raise TraceError(f"{agent_id}: call model {model} differs from agent_init model {agent['model']}")
         if isinstance(error, BaseException):
@@ -203,8 +240,11 @@ class TraceWriter:
         idx = self._call_index.get(agent_id, 0)
         event = self._emit(
             "model_call", agent_id=agent_id, call_index=idx, model=model,
+            provider=agent["provider"], api=agent["api"], model_returned=model_returned,
+            provider_returned=provider_returned, provider_flags=provider_flags,
             params={"effort": params.get("effort"), "thinking": params.get("thinking"),
-                    "max_tokens": params["max_tokens"], "cache": bool(params.get("cache", True))},
+                    "max_tokens": params["max_tokens"], "cache": bool(params.get("cache", True)),
+                    "sampling": sampling},
             messages_appended=full[len(prev):], history_sha256=sha256_hex(full),
             response=response, usage=u, cost_usd=float(cost_usd), request_id=request_id,
             latency_s=latency_s, error=dict(error) if error else None,
@@ -224,8 +264,7 @@ class TraceWriter:
               request_id: str | None = None) -> dict[str, Any]:
         """A side question asked from a fork of the agent's history; never enters that history."""
         if result is not None:
-            response = {"content": result.content, "stop_reason": result.stop_reason,
-                        "stop_details": result.stop_details}
+            response = _response(result)
             usage, cost_usd, request_id = result.usage, result.cost_usd, result.request_id
         u = usage_dict(usage)
         event = self._emit("probe", agent_id=agent_id, forked_from_call_index=forked_from_call_index,

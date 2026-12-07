@@ -27,9 +27,9 @@
         "messages_appended": {
           "type": "array",
           "items": {
-            "$ref": "defs.schema.json#/$defs/message"
+            "$ref": "defs.schema.json#/$defs/history_item"
           },
-          "description": "messages added to this agent's history since its previous model_call"
+          "description": "history items appended to this agent's history since its previous model_call (provider-native: Anthropic messages, OpenAI Responses items, or chat messages)"
         },
         "history_sha256": {
           "$ref": "defs.schema.json#/$defs/sha256"
@@ -65,6 +65,30 @@
         },
         "error": {
           "$ref": "defs.schema.json#/$defs/error"
+        },
+        "provider": {
+          "$ref": "defs.schema.json#/$defs/provider"
+        },
+        "api": {
+          "$ref": "defs.schema.json#/$defs/api"
+        },
+        "model_returned": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "model the response reported"
+        },
+        "provider_returned": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "hf router: the upstream that answered"
+        },
+        "provider_flags": {
+          "type": "object",
+          "description": "provider signals kept verbatim, e.g. OpenAI input_transformations"
         }
       },
       "required": [
@@ -81,6 +105,56 @@
         "latency_s",
         "error"
       ]
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "messages_appended": {
+            "items": {
+              "$ref": "defs.schema.json#/$defs/message"
+            }
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "provider",
+          "api",
+          "model_returned",
+          "provider_flags"
+        ],
+        "properties": {
+          "usage": {
+            "required": [
+              "reasoning_tokens"
+            ]
+          },
+          "params": {
+            "required": [
+              "sampling"
+            ]
+          }
+        },
+        "if": {
+          "properties": {
+            "provider": {
+              "const": "hf"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "provider_returned"
+          ]
+        }
+      }
     }
   ]
 }

@@ -10,7 +10,8 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 SCHEMA_DIR = Path(__file__).with_name("schema")
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"  # written by TraceWriter
+SUPPORTED_SCHEMA_VERSIONS = ("1.0", "1.1")  # accepted by the validator
 EVENT_TYPES = ("run_start", "run_end", "agent_init", "scheduler", "model_call", "tool_exec", "probe", "note")
 RUN_STATUSES = ("completed", "aborted", "budget_stopped", "error")
 

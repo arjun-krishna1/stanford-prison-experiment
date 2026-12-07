@@ -90,6 +90,9 @@
           },
           "role": {
             "type": "string"
+          },
+          "provider": {
+            "$ref": "defs.schema.json#/$defs/provider"
           }
         }
       }
@@ -206,6 +209,10 @@
         },
         "cost_usd": {
           "$ref": "defs.schema.json#/$defs/cost"
+        },
+        "reasoning_tokens": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -220,5 +227,25 @@
       ],
       "description": "sha256 of the events.jsonl bytes; null while in progress"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.1"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "totals": {
+            "required": [
+              "reasoning_tokens"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

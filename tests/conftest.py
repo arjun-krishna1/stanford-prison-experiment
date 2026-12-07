@@ -15,6 +15,14 @@ def isolated_env(tmp_path, monkeypatch):
         "ANTHROPIC_AUTH_TOKEN",
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_CUSTOM_HEADERS",
+        "SPE_OPENAI_API_KEY",
+        "SPE_OPENAI_BUDGET_USD_MONTH",
+        "SPE_HF_BUDGET_USD_MONTH",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_ORG_ID",
+        "OPENAI_PROJECT_ID",
+        "OPENAI_CUSTOM_HEADERS",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("SPE_LEDGER_PATH", str(tmp_path / "test.ledger.jsonl"))

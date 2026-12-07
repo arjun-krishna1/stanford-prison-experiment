@@ -51,6 +51,10 @@ PROVIDER_CAPS: dict[str, tuple[str, float]] = {
 class BudgetExceeded(RuntimeError):
     """A call would take spending past a configured cap. No request was sent."""
 
+    def __init__(self, message: str, cap_env: str | None = None):
+        super().__init__(message)
+        self.cap_env = cap_env
+
 
 class BudgetConfigError(ValueError):
     """A budget environment variable is set but not a valid non-negative number."""
@@ -251,7 +255,8 @@ class BudgetGuard:
             raise BudgetExceeded(
                 f"monthly {self.provider} budget: spent ${spent:.4f} this month + up to "
                 f"${estimate_usd:.4f} for this call exceeds {self.cap_env}="
-                f"${self.month_cap_usd:.2f} (ledger: {self.ledger.path})"
+                f"${self.month_cap_usd:.2f} (ledger: {self.ledger.path})",
+                cap_env=self.cap_env,
             )
         if self.run_cap_usd is not None:
             if run_id is None:
