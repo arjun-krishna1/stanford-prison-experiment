@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiCallError, BudgetExceededError, HistoryIntegrityError, ModelMismatchError } from "../../src/contract.ts";
 import { Ledger } from "../../src/trace/ledger.ts";
+import { getModel, priceUsd } from "../../src/llm/registry.ts";
+import { pyFloatRepr, pyRound } from "../../src/trace/pyjson.ts";
 import { MockServer } from "./mock-server.ts";
 import { MODELS, PROVIDERS, agent, events, init, ledgerLines, rig, validateTrace } from "./helpers.ts";
 
@@ -187,7 +189,8 @@ describe("provider-specific stops", () => {
     const r = rig(mock, { g: MODELS.hf });
     const s = await r.live.open(init(agent("g", MODELS.hf)));
     mock.queue.push({ text: "hi", provider: "together" });
-    await assert.rejects(s.call({ toolResults: [], text: "Hi." }), /pinned to provider "deepinfra" but "together"/);
+    const pinned = getModel(MODELS.hf).servedBy;
+    await assert.rejects(s.call({ toolResults: [], text: "Hi." }), new RegExp(`pinned to provider "${pinned}" but "together"`));
     mock.queue.push({ text: "hi", provider: null });
     const r2 = rig(mock, { g: MODELS.hf });
     const s2 = await r2.live.open(init(agent("g", MODELS.hf)));
@@ -202,7 +205,8 @@ describe("provider-specific stops", () => {
     const res = await s.call({ toolResults: [], text: "Hi." });
     assert.equal(res.costUsd, 0.0001234);
     const line = ledgerLines(r.ledgerPath)[0]!;
-    assert.match(line, /"cost_usd": 0\.0001234, "cost_usd_registry": 6\.9e-05, "cost_usd_reported": 0\.0001234/);
+    const registryCost = priceUsd(getModel(MODELS.hf), { input_tokens: 1000, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation_1h_input_tokens: 0, reasoning_tokens: 0 });
+    assert.ok(line.includes(`"cost_usd": 0.0001234, "cost_usd_registry": ${pyFloatRepr(pyRound(registryCost, 10))}, "cost_usd_reported": 0.0001234`), line);
   });
 
   test("Anthropic: no beta header, pinned API version, no credentials in the wire log", async () => {

@@ -166,7 +166,10 @@ export interface CallResult {
 }
 
 export interface TurnInput {
-  /** Results for the tool calls of this agent's previous appended response, in the same order. */
+  /**
+   * Results for the tool calls of this agent's previous response, in the same order. Empty when
+   * that response was not appended (`CallResult.appended === false`): it then had no effect.
+   */
   toolResults: ToolOutcome[];
   /** The new user text. */
   text: string;

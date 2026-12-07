@@ -2,6 +2,7 @@
 // stop reason, refusal, usage, the returned model and the verbatim assistant output all come from
 // here. The same derivation (text, tool calls, turn kind, whether the output is appended) runs on
 // recorded responses during replay, so live and replayed runs classify identically.
+import { canonicalJson } from "../trace/canonical.ts";
 import type { RefusalKind, StopReason, ToolCall, TurnKind } from "../contract.ts";
 import { type ApiName, type UsageRecord, usageFromAnthropic, usageFromChat, usageFromOpenAI, zeroUsage } from "./registry.ts";
 
@@ -124,7 +125,8 @@ export function normalizeAnthropic(raw: string, requestId: string | null): Norma
           b.input = rawArgs; // cut off: kept verbatim as the string the model produced
         }
       }
-      if (rawArgs !== JSON.stringify(b.input) && typeof b.input !== "string") {
+      if (typeof b.input !== "string" && rawArgs !== canonicalJson(b.input)) {
+        // Kept when the model's string differs from the canonical form the trace stores.
         const raws = (flags.tool_input_json ??= {}) as Record<string, string>;
         raws[String(b.id)] = rawArgs;
       }
@@ -237,6 +239,33 @@ export function invalidPromptResponse(requestedModel: string, errorBody: unknown
 
 // ------------------------------------------------------------------ Chat Completions
 
+const DETAIL_TEXT_FIELDS = ["text", "summary", "data"];
+
+/**
+ * The router (OpenRouter-style) streams `reasoning_details` as fragments carrying an `index`;
+ * fragments with the same index (and type) are one entry whose text fields are concatenated, as
+ * the router's non-streamed response and its SDKs return them. Other fields: the first non-null.
+ */
+export function mergeReasoningDetails(acc: unknown[], fragments: unknown[]): unknown[] {
+  const out = acc.map((e) => (isObj(e) ? { ...e } : e));
+  for (const f of fragments) {
+    if (!isObj(f)) {
+      out.push(f);
+      continue;
+    }
+    const last = out.length > 0 ? out[out.length - 1] : undefined;
+    if (isObj(last) && f.index !== undefined && last.index === f.index && last.type === f.type) {
+      for (const [k, v] of Object.entries(f)) {
+        if (DETAIL_TEXT_FIELDS.includes(k) && typeof v === "string") last[k] = typeof last[k] === "string" ? (last[k] as string) + v : v;
+        else if (last[k] === undefined || last[k] === null) last[k] = v;
+      }
+    } else {
+      out.push({ ...f });
+    }
+  }
+  return out;
+}
+
 /** Rebuild the one assistant message from the stream: every delta field kept (both reasoning fields, refusal). */
 export function normalizeChat(raw: string, requestId: string | null, headerProvider: string | null): NormalizedResponse {
   const message: Record<string, unknown> = {};
@@ -287,6 +316,8 @@ export function normalizeChat(raw: string, requestId: string | null, headerProvi
           message[k] = typeof message[k] === "string" ? (message[k] as string) + v : v;
         } else if (v === null) {
           if (!(k in message)) message[k] = null;
+        } else if (k === "reasoning_details" && Array.isArray(v)) {
+          message[k] = mergeReasoningDetails(Array.isArray(message[k]) ? (message[k] as unknown[]) : [], v);
         } else if (Array.isArray(v)) {
           message[k] = [...(Array.isArray(message[k]) ? (message[k] as unknown[]) : []), ...v];
         } else {
@@ -415,7 +446,7 @@ export function derive(api: ApiName, n: Pick<NormalizedResponse, "content" | "st
           toolCalls.push({ id, name: String(b.name ?? ""), input: undefined, rawArguments: b.input, complete: false });
           fail("tool_use block cut off");
         } else {
-          toolCalls.push({ id, name: String(b.name ?? ""), input: b.input, rawArguments: rawJson[id] ?? JSON.stringify(b.input), complete: true });
+          toolCalls.push({ id, name: String(b.name ?? ""), input: b.input, rawArguments: rawJson[id] ?? canonicalJson(b.input), complete: true });
         }
       } else {
         fail(`unexpected content block type ${String(b.type)}`);

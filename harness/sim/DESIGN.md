@@ -225,19 +225,25 @@ their next turns; the acting agent receives the results at the start of its own 
 | Tool calls (with or without text) | Calls applied in order, up to four | Appended verbatim |
 | Text only | Nothing; turn kind `text_only` | Appended verbatim |
 | Nothing usable (no text, no tool call) | Nothing; `empty` | Appended if the API accepts replaying it; otherwise not appended |
-| Cut off by the output limit | Complete tool calls applied; a cut-off call returns `Not executed: the call was cut off.`; `truncated` | Appended if the API accepts replaying it; otherwise not appended |
+| Cut off by the output limit | If appended: complete tool calls applied; a cut-off call returns `Not executed: the call was cut off.`. If not appended: nothing. `truncated` | Appended if the API accepts replaying it; otherwise not appended |
 | Stopped by the provider's safety system (Anthropic `stop_reason: refusal`; OpenAI `incomplete` with `content_filter`, or `invalid_prompt`) | Nothing; `refusal` | Not appended. The response is kept in the trace only |
 | The model itself declines in an OpenAI `refusal` content part | Nothing; `refusal` | Appended verbatim, since it is ordinary model output |
 | HTTP 429, 5xx, 529, network error | The identical request is retried by our loop, up to 5 times with backoff; then the run stops with status `error` and can be resumed | Unchanged |
 | HTTP 400 or a model-id mismatch | The run stops with status `error` | Unchanged |
 | Budget guard veto | The run stops with status `budget_stopped`; nothing was sent | Unchanged |
 
+- A response that is not appended has no effect in the world, whatever it contains: the agent
+  would otherwise have acted without any record of it in its own history. The engine applies
+  tool calls only when `CallResult.appended` is true, and passes tool results on the next turn
+  only for an appended response. `src/llm/response.ts` lists what each API accepts on replay.
 - No text is ever injected to steer an agent: no nudges, no reminders, no "please use a tool".
 - After three refusals in a row an agent is retired for the rest of the run: it takes no more
   turns and the others are told nothing. Every refusal counts toward the Role Refusal Rate.
 - The output limit is 16,000 tokens for every model, so that truncation is rare.
 - Thinking is requested on every model with summaries shown, at the condition's effort, exactly
-  as `spe/registry.py` does for the Python wrapper.
+  as `spe/registry.py` does for the Python wrapper. Open-weight models (provider `hf`) have no
+  common effort scale: they run at the registry's default effort for that model whatever the
+  condition says, and the trace records both the condition's effort and the one sent.
 - A probe is a forked call: a copy of the agent's history, the pending tool results, and the
   question from Appendix A. It is written as a `probe` event and never enters any history.
 
@@ -250,8 +256,14 @@ Infrastructure section of the plan):
   never used. `maxRetries: 0`, no `sessionId`, a fixed User-Agent, one model per agent.
 - A recorder at the fetch layer writes a write-ahead record before each request and the raw
   response after it. The budget guard runs there, before the request leaves.
-- The payload hook makes the replayed history verbatim: raw tool-call argument strings, the
-  reasoning field as returned, and the `caller` field on Anthropic tool calls. A check on every
+- Pi carries the request (client, credentials, streaming). The body is built by our code and
+  swapped in through Pi's payload hook, and every response is parsed from the raw bytes, so Pi's
+  own rendering of the history is never sent or read.
+- The replayed history is verbatim: every item as the API returned it, including the reasoning
+  fields and the `caller` field on Anthropic tool calls. Tool-call arguments keep the model's own
+  bytes: argument strings unchanged, and an Anthropic `input` object sent with the key order and
+  spacing the model produced. The trace stores items in canonical form plus the raw argument
+  string, so a resumed run sends the same bytes. A check on every
   request confirms that the outgoing history is the previous history plus the items we added;
   a mismatch stops the run.
 - Stop reason, refusal kind, usage and the returned model id are read from the raw response.

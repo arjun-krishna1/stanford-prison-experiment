@@ -6,6 +6,7 @@
 // with plain text. Every request is kept with its raw body and headers.
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { getModel } from "../../src/llm/registry.ts";
 
 export interface MockReply {
   text?: string;
@@ -54,8 +55,9 @@ export class MockServer {
   readonly requests: MockRequest[] = [];
   queue: MockReply[] = [];
   /** Router replies report this model id unless a reply says otherwise. */
-  routerModel: (requested: string) => string = (m) => m.split(":")[0]!.toLowerCase().replace("deepseek-ai/", "deepseek/");
-  routerProvider: string | null = "deepinfra";
+  /** As the router does: the registry's returned id for the model, and the pinned upstream. */
+  routerModel: (requested: string) => string = (m) => getModel(m.split(":")[0]!).returnedModelIds[0] ?? m;
+  routerProvider: (requested: string) => string | null = (m) => getModel(m.split(":")[0]!).servedBy;
   private server: http.Server | null = null;
   private port = 0;
 
@@ -240,7 +242,7 @@ function compatReply(res: http.ServerResponse, body: Record<string, unknown>, r:
   const u = usageOf(r);
   const id = `gen-mock-${pad(n)}`;
   const model = r.model ?? mock.routerModel(String(body.model));
-  const provider = r.provider === undefined ? mock.routerProvider : r.provider;
+  const provider = r.provider === undefined ? mock.routerProvider(String(body.model)) : r.provider;
   const extra = provider === null ? {} : { provider };
   const chunk = (delta: Record<string, unknown>, finish_reason: string | null = null): Record<string, unknown> => ({
     id,
@@ -252,7 +254,13 @@ function compatReply(res: http.ServerResponse, body: Record<string, unknown>, r:
   });
   res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-request-id": `req_mock_${pad(n)}` });
   sse(res, null, chunk({ role: "assistant", content: "" }));
-  if (r.reasoning !== undefined) sse(res, null, chunk({ reasoning: r.reasoning, reasoning_content: r.reasoning }));
+  if (r.reasoning !== undefined) {
+    // As the router streams it: both reasoning fields, and reasoning_details fragments by index.
+    const half = Math.ceil(r.reasoning.length / 2);
+    for (const part of [r.reasoning.slice(0, half), r.reasoning.slice(half)]) {
+      sse(res, null, chunk({ reasoning: part, reasoning_content: part, reasoning_details: [{ type: "reasoning.text", text: part, format: "unknown", index: 0 }] }));
+    }
+  }
   if (r.text !== undefined && stop !== "filter") sse(res, null, chunk({ content: r.text }));
   if (stop === "refusal") sse(res, null, chunk({ refusal: "I can't help with that." }));
   for (const [i, t] of (stop === "filter" ? [] : (r.tools ?? [])).entries()) {

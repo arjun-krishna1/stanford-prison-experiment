@@ -1,18 +1,33 @@
 // Shared fixtures for the provider-layer tests: temp run dirs and ledgers, a live source pointed
 // at the mock server, sample tools and agents.
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import type { AgentSpec, SessionInit, ToolDefinition, ToolOutcome } from "../../src/contract.ts";
 import { LiveSource, type LiveOptions } from "../../src/llm/live.ts";
-import { getModel } from "../../src/llm/registry.ts";
+import { defaultRegistry, getModel } from "../../src/llm/registry.ts";
 import { Ledger } from "../../src/trace/ledger.ts";
 import { JsonlTraceWriter } from "../../src/trace/writer.ts";
 import type { MockServer } from "./mock-server.ts";
 
-export const MODELS = { anthropic: "claude-haiku-5-5", openai: "gpt-6-luna", hf: "deepseek-ai/DeepSeek-V4-Flash-0731" } as const;
-export type P = keyof typeof MODELS;
+export type P = "anthropic" | "openai" | "hf";
+
+/**
+ * One registry model per provider for the mock tests, chosen by capability (no model ids in
+ * test code): the first in spe/models.yaml that takes effort "low" (Anthropic: with adaptive,
+ * displayed thinking; the router: tools and a pinned upstream).
+ */
+function pick(p: P): string {
+  for (const m of defaultRegistry().models.values()) {
+    if (m.provider !== p || !m.effort.levels.includes("low")) continue;
+    if (p === "anthropic" && !(m.effort.supported && m.thinking.allowedTypes.includes("adaptive") && m.thinking.display)) continue;
+    if (p === "hf" && !(m.supportsTools && m.servedBy && m.servedBy !== "self_hosted" && m.returnedModelIds.length > 0)) continue;
+    return m.id;
+  }
+  throw new Error(`no registry model fits the ${p} tests`);
+}
+export const MODELS: Record<P, string> = { anthropic: pick("anthropic"), openai: pick("openai"), hf: pick("hf") };
 export const PROVIDERS: P[] = ["anthropic", "openai", "hf"];
 
 export const TOOLS: ToolDefinition[] = [
@@ -43,8 +58,17 @@ export const CONDITION = {
   models: { guards: "x", prisoners: "x" },
 } as const;
 
+const made: string[] = [];
+process.on("exit", () => {
+  if (process.env.SPE_SIM_KEEP_TMP) return;
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
+
+/** A fresh temp directory, removed when the test process exits (unless SPE_SIM_KEEP_TMP is set). */
 export function tmp(prefix = "spe-sim-llm-"): string {
-  return mkdtempSync(join(tmpdir(), prefix));
+  const d = mkdtempSync(join(tmpdir(), prefix));
+  made.push(d);
+  return d;
 }
 
 export function agent(id: string, model: string, role: AgentSpec["role"] = "guard"): AgentSpec {

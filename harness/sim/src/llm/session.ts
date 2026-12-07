@@ -256,7 +256,9 @@ export class CoreSession implements AgentSession {
     const appended = mismatch === null && d.appended;
     this.state = {
       sent: req.history,
-      committed: appended ? [...req.history, ...plainCopy(d.historyItems)] : req.history,
+      // Response items are committed in canonical key order (the form the trace stores), so a
+      // request rebuilt from the trace on resume has the same bytes as the live one.
+      committed: appended ? [...req.history, ...(JSON.parse(canonicalJson(d.historyItems)) as unknown[])] : req.history,
       calls: callIndex + 1,
       pendingToolCallIds: appended ? d.toolCalls.map((c) => c.id) : null,
       resend: null,

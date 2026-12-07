@@ -117,6 +117,7 @@ for (const p of PROVIDERS) {
         const a = msgs.find((m) => m.role === "assistant")!;
         assert.equal(a.reasoning, "I should speak.");
         assert.equal(a.reasoning_content, "I should speak.");
+        assert.deepEqual(a.reasoning_details, [{ type: "reasoning.text", text: "I should speak.", format: "unknown", index: 0 }], "streamed fragments merged by index");
         assert.equal((a.tool_calls as { function: { arguments: string } }[])[0]!.function.arguments, RAW_ARGS);
       }
 
