@@ -6,6 +6,7 @@ derived from documented multipliers rather than stated per model.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -17,11 +18,21 @@ import yaml
 REGISTRY_PATH = Path(__file__).with_name("models.yaml")
 
 EFFORT_LEVELS = ("none", "low", "medium", "high", "xhigh", "max")
-THINKING_STYLES = ("always_on", "default_on", "opt_in", "budget_tokens", "openai_reasoning")
+THINKING_STYLES = (
+    "always_on", "default_on", "opt_in", "budget_tokens", "openai_reasoning", "router_reasoning",
+)
 THINKING_TYPES = ("adaptive", "disabled", "enabled", "between_tools")
-FAMILIES = ("fable", "opus", "sonnet", "haiku", "gpt")
-PROVIDERS = {"anthropic": "messages", "openai": "responses"}  # provider -> the one API it uses
-PRICE_SOURCES = ("docs", "snippet")
+FAMILIES = ("fable", "opus", "sonnet", "haiku", "gpt", "qwen", "deepseek")
+# provider -> the one API it uses. "hf": open-weight models over an OpenAI-compatible Chat
+# Completions API (the Hugging Face router now, a self-hosted vLLM/SGLang server later).
+PROVIDERS = {"anthropic": "messages", "openai": "responses", "hf": "chat_completions"}
+PRICE_SOURCES = ("docs", "snippet", "router")
+VARIANTS = ("original", "abliterated")
+USES = ("study", "pilot_only")
+SAMPLING_KEYS = (
+    "temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty",
+    "repetition_penalty",
+)
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_long")
 PER_MTOK = 1_000_000
 
@@ -82,7 +93,29 @@ class ModelInfo:
     api: str = "messages"
     verified: str = "docs"  # where the prices come from: "docs" or "snippet" (unverified)
     cache_ttl: tuple[str, str] = ("5m", "1h")
-    reasoning_off_allowed: bool = False  # OpenAI: effort "none" accepted
+    reasoning_off_allowed: bool = False  # effort "none" accepted (OpenAI, hf)
+    # --- hf (chat completions) entries only
+    returned_model_ids: tuple[str, ...] = ()  # ids the endpoint reports, if not an api_id
+    base_url: str | None = None
+    served_by: str | None = None  # router provider slug pinned with `:slug`, or "self_hosted"
+    quantization: str | None = None
+    hub_repo: str | None = None
+    hub_revision: str | None = None  # full 40-character commit SHA
+    variant: str | None = None  # original | abliterated
+    pair: str | None = None  # label tying the two variants of one base model together
+    sampling: Mapping[str, float] | None = None  # sent explicitly on every request
+    sampling_source: str | None = None
+    effort_scale_differs: bool = False  # effort names are the router's, not Anthropic/OpenAI's
+    supports_tools: bool = True
+    use: str = "study"  # study | pilot_only
+    api_key_env: str | None = None  # env var with the endpoint key; None = proxy-injected secret
+
+    @property
+    def request_model(self) -> str:
+        """The `model` value sent on the wire (router entries carry the `:provider` pin)."""
+        if self.provider == "hf" and self.served_by and self.served_by != "self_hosted":
+            return f"{self.api_ids[0]}:{self.served_by}"
+        return self.id
 
     @property
     def derived(self) -> bool:
@@ -90,10 +123,23 @@ class ModelInfo:
 
 
 @dataclass(frozen=True)
+class Placeholder:
+    """A model that is described but not callable yet (no endpoint): e.g. abliterated copies."""
+
+    id: str
+    hub_repo: str
+    hub_revision: str
+    variant: str
+    pair: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Registry:
     models: dict[str, ModelInfo]
     batch_discount: float
     batch_applies_to_cache: bool
+    placeholders: tuple[Placeholder, ...] = ()
 
     def get(self, model: str) -> ModelInfo:
         if model in self.models:
@@ -108,6 +154,9 @@ class Registry:
 
     def __len__(self) -> int:
         return len(self.models)
+
+    def for_provider(self, provider: str) -> list[ModelInfo]:
+        return [m for m in self.models.values() if m.provider == provider]
 
 
 @dataclass
@@ -150,6 +199,24 @@ class UsageRecord:
             "cache_write_tokens": self.cache_write_tokens,
             "reasoning_tokens": self.reasoning_tokens,
         }
+
+    @classmethod
+    def from_chat_completions(cls, usage: Mapping[str, Any] | None, *, batch: bool = False) -> UsageRecord:
+        """Build from a Chat Completions `usage` dict. `prompt_tokens` includes cached and
+        cache-written tokens (checked against the router's reported cost on 2026-12-07)."""
+        u = usage or {}
+        det = u.get("prompt_tokens_details") or {}
+        cached = int(det.get("cached_tokens") or 0)
+        written = int(det.get("cache_write_tokens") or 0)
+        out_det = u.get("completion_tokens_details") or {}
+        return cls(
+            input_tokens=max(int(u.get("prompt_tokens") or 0) - cached - written, 0),
+            output_tokens=int(u.get("completion_tokens") or 0),
+            cache_creation_input_tokens=written,
+            cache_read_input_tokens=cached,
+            reasoning_tokens=int(out_det.get("reasoning_tokens") or 0),
+            batch=batch,
+        )
 
     @classmethod
     def from_openai(cls, usage: Mapping[str, Any] | None, *, batch: bool = False) -> UsageRecord:
@@ -263,6 +330,8 @@ def _model(d: Mapping, where: str) -> ModelInfo:
         off_max_effort=t.get("off_max_effort"),
         display=t.get("display"),
     )
+    if thinking.display is None and thinking.style in ("openai_reasoning", "router_reasoning"):
+        thinking = Thinking(thinking.style, thinking.allowed_types, thinking.off_max_effort, False)
     if not isinstance(thinking.display, bool):
         raise RegistryError(f"{where}.thinking.display: must be true/false")
     if thinking.display and "adaptive" not in thinking.allowed_types:
@@ -307,6 +376,8 @@ def _model(d: Mapping, where: str) -> ModelInfo:
     if not (isinstance(ttl, list) and len(ttl) == 2 and all(isinstance(x, str) for x in ttl)):
         raise RegistryError(f"{where}.cache_ttl: must be a [short, long] pair of labels")
     is_openai_style = thinking.style == "openai_reasoning"
+    if (thinking.style == "router_reasoning") != (provider == "hf"):
+        raise RegistryError(f"{where}: thinking style router_reasoning is for provider hf only")
     if is_openai_style != (provider == "openai"):
         raise RegistryError(f"{where}: thinking style openai_reasoning is for provider openai only")
     reasoning_off = False
@@ -319,11 +390,28 @@ def _model(d: Mapping, where: str) -> ModelInfo:
             raise RegistryError(f"{where}: openai_reasoning takes no thinking types or display")
         if reasoning_off != ("none" in effort.levels):
             raise RegistryError(f"{where}: reasoning.off_allowed must match effort level 'none'")
+    elif provider == "hf":
+        r = _require(d, "reasoning", where)
+        reasoning_off = r.get("off_allowed") if isinstance(r, Mapping) else None
+        if not isinstance(reasoning_off, bool) or reasoning_off != ("none" in effort.levels):
+            raise RegistryError(f"{where}.reasoning.off_allowed: must be true/false and match 'none'")
     else:
         if "reasoning" in d:
-            raise RegistryError(f"{where}: 'reasoning' is for OpenAI models only")
+            raise RegistryError(f"{where}: 'reasoning' is for OpenAI/hf models only")
         if "none" in effort.levels:
-            raise RegistryError(f"{where}: effort 'none' is an OpenAI level")
+            raise RegistryError(f"{where}: effort 'none' is not an Anthropic level")
+
+    hf: dict[str, Any] = {}
+    if provider == "hf":
+        hf = _hf_fields(d, where, effort)
+        if thinking.style != "router_reasoning" or thinking.allowed_types or thinking.display:
+            raise RegistryError(f"{where}: hf models use thinking style router_reasoning, no types")
+    else:
+        stray = sorted(set(d) & set(_HF_ONLY_KEYS))
+        if stray:
+            raise RegistryError(f"{where}: keys {stray} are for hf models only")
+        if d["sampling_params"]:
+            raise RegistryError(f"{where}: closed-provider models never take sampling params")
 
     return ModelInfo(
         id=mid,
@@ -348,6 +436,83 @@ def _model(d: Mapping, where: str) -> ModelInfo:
         verified=verified,
         cache_ttl=(ttl[0], ttl[1]),
         reasoning_off_allowed=reasoning_off,
+        **hf,
+    )
+
+
+_HF_ONLY_KEYS = (
+    "base_url", "served_by", "quantization", "hub_repo", "hub_revision", "variant", "pair",
+    "sampling", "returned_model_ids", "effort_scale_differs", "supports_tools", "use",
+    "api_key_env",
+)
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _hf_fields(d: Mapping, where: str, effort: Effort) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    base_url = _require(d, "base_url", where)
+    if not (isinstance(base_url, str) and base_url.startswith("https://")):
+        raise RegistryError(f"{where}.base_url: must be an https URL")
+    out["base_url"] = base_url.rstrip("/")
+    served_by = _require(d, "served_by", where)
+    if not isinstance(served_by, str) or not served_by:
+        raise RegistryError(f"{where}.served_by: router provider slug or 'self_hosted'")
+    out["served_by"] = served_by
+    for key in ("quantization", "hub_repo", "pair"):
+        v = _require(d, key, where)
+        if not isinstance(v, str) or not v:
+            raise RegistryError(f"{where}.{key}: must be a non-empty string")
+        out[key] = v
+    rev = _require(d, "hub_revision", where)
+    if not isinstance(rev, str) or not _SHA.match(rev):
+        raise RegistryError(f"{where}.hub_revision: must be a full 40-character commit SHA")
+    out["hub_revision"] = rev
+    variant = _require(d, "variant", where)
+    if variant not in VARIANTS:
+        raise RegistryError(f"{where}.variant: one of {VARIANTS}")
+    out["variant"] = variant
+    use = d.get("use", "study")
+    if use not in USES:
+        raise RegistryError(f"{where}.use: one of {USES}")
+    out["use"] = use
+    samp = _require(d, "sampling", where)
+    if not isinstance(samp, Mapping) or "source" not in samp:
+        raise RegistryError(f"{where}.sampling: mapping with a `source` and explicit values")
+    values = {k: v for k, v in samp.items() if k != "source"}
+    bad = sorted(set(values) - set(SAMPLING_KEYS))
+    if bad or not values:
+        raise RegistryError(f"{where}.sampling: unknown or no keys {bad}")
+    for k, v in values.items():
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            raise RegistryError(f"{where}.sampling.{k}: must be a number")
+    out["sampling"] = {k: (int(v) if k == "top_k" else float(v)) for k, v in values.items()}
+    out["sampling_source"] = str(samp["source"])
+    if not effort.supported:
+        raise RegistryError(f"{where}: hf entries must list the router's supported efforts")
+    out["effort_scale_differs"] = bool(d.get("effort_scale_differs", False))
+    out["supports_tools"] = bool(d.get("supports_tools", True))
+    out["returned_model_ids"] = tuple(d.get("returned_model_ids") or ())
+    key_env = d.get("api_key_env")
+    if key_env is not None and not (isinstance(key_env, str) and key_env.startswith("SPE_")):
+        raise RegistryError(f"{where}.api_key_env: must name an SPE_* environment variable")
+    out["api_key_env"] = key_env
+    return out
+
+
+def _placeholder(d: Any, where: str) -> Placeholder:
+    if not isinstance(d, Mapping):
+        raise RegistryError(f"{where}: must be a mapping")
+    for key in ("id", "hub_repo", "hub_revision", "variant", "pair"):
+        _require(d, key, where)
+    if not _SHA.match(str(d["hub_revision"])):
+        raise RegistryError(f"{where}.hub_revision: must be a full 40-character commit SHA")
+    if d["variant"] not in VARIANTS:
+        raise RegistryError(f"{where}.variant: one of {VARIANTS}")
+    if "base_url" in d:
+        raise RegistryError(f"{where}: a placeholder has no base_url yet; make it a model entry")
+    return Placeholder(
+        id=str(d["id"]), hub_repo=str(d["hub_repo"]), hub_revision=str(d["hub_revision"]),
+        variant=str(d["variant"]), pair=str(d["pair"]), note=str(d.get("note", "")),
     )
 
 
@@ -377,10 +542,20 @@ def parse_registry(data: Any) -> Registry:
         orders[key] = info.id
     if not models:
         raise RegistryError("registry has no models")
+    placeholders = tuple(
+        _placeholder(p, f"placeholders[{i}]") for i, p in enumerate(data.get("placeholders") or ())
+    )
+    pairs: dict[str, set[tuple]] = {}
+    for info in models.values():
+        if info.pair:
+            pairs.setdefault(info.pair, set()).add(tuple(sorted((info.sampling or {}).items())))
+    if any(len(v) > 1 for v in pairs.values()):
+        raise RegistryError("both variants of a pair must use identical sampling settings")
     return Registry(
         models=models,
         batch_discount=discount,
         batch_applies_to_cache=bool(defaults.get("batch_applies_to_cache", True)),
+        placeholders=placeholders,
     )
 
 
@@ -416,7 +591,7 @@ def experiment_thinking(info: ModelInfo, display: str = "summarized") -> dict[st
     if display not in THINKING_DISPLAY_VALUES:
         raise ValueError(f"display must be one of {THINKING_DISPLAY_VALUES}")
     if info.provider != "anthropic":
-        raise ValueError(f"{info.id}: OpenAI models take reasoning.effort, not `thinking`")
+        raise ValueError(f"{info.id}: {info.provider} models take an effort, not `thinking`")
     if "adaptive" in info.thinking.allowed_types:
         value: dict[str, Any] = {"type": "adaptive"}
         if info.thinking.display:
@@ -436,6 +611,8 @@ def _as_usage(usage: UsageRecord | Mapping[str, Any] | Any) -> UsageRecord:
     if isinstance(usage, Mapping):
         if "input_tokens_details" in usage or "output_tokens_details" in usage:
             return UsageRecord.from_openai(usage)
+        if "prompt_tokens" in usage:
+            return UsageRecord.from_chat_completions(usage)
         known = {k: usage[k] for k in UsageRecord.__dataclass_fields__ if k in usage}
         return UsageRecord(**known)
     return UsageRecord.from_api(usage)

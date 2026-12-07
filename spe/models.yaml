@@ -10,8 +10,9 @@
 #                       Anthropic 5 minutes, OpenAI 30 minutes
 #   cache_write_long  - price of cache-write tokens at the long TTL: Anthropic 1 hour, OpenAI 12 hours
 #   cache_ttl         - [short, long] TTL labels for the two write prices
-# verified: "docs" (Anthropic: bundled Claude API reference) or "snippet" (OpenAI: search-engine
-# summaries of OpenAI's pricing pages, not the pages themselves; treat as unverified).
+# verified: where the prices come from. "docs" (Anthropic: bundled Claude API reference),
+# "snippet" (OpenAI: search-engine summaries of OpenAI's pricing pages, not the pages themselves;
+# treat as unverified), "router" (hf: the router's GET /v1/models listing for the pinned upstream).
 # Where the docs give a per-model dollar figure it is used verbatim. Otherwise the documented
 # multipliers are applied (cache read 0.1x input, 5m write 1.25x, 1h write 2x) and the field is
 # listed in `derived_fields` and the entry gets `derived: true`.
@@ -19,7 +20,8 @@
 # Batch API: 50% off. The docs state the discount for input/output; applying it to cache
 # reads/writes as well is an assumption (see `batch_applies_to_cache`).
 #
-# provider: anthropic | openai.   api: messages (Anthropic Messages API) | responses (OpenAI Responses API)
+# provider: anthropic | openai | hf.   api: messages (Anthropic Messages API) |
+#   responses (OpenAI Responses API) | chat_completions (OpenAI-compatible; open-weight models)
 #
 # Request-shape flags used by spe/llm.py:
 #   effort.supported / levels / default  - values accepted in output_config.effort
@@ -425,3 +427,130 @@ models:
     reasoning: {off_allowed: true}
     forced_tool_choice: true
     sampling_params: false
+
+  # ---------------------------------------------------------------- open-weight (provider hf)
+  # OpenAI-compatible Chat Completions. Router entries pin one upstream with the `:<served_by>`
+  # model-id suffix (router docs: "Only <provider>, or an error if it doesn't serve the model";
+  # "A pinned provider is never replaced"); the adapter also checks the `provider` field of every
+  # response. A `provider: {...}` request-body option is silently ignored by the router (tested
+  # 2026-12-07), so there is no fallback switch to send: the pin is the only control.
+  # Provider choice: DeepInfra is FP8 with tool support (and top_k/min_p) for all three models.
+  # Prices: DeepInfra's per-model prices in GET /v1/models (verified: router); the router
+  # reports `usage.cost` per call, which the adapter records next to the registry-priced cost.
+  # No cache-write price is listed; cache_write/_long are set to the input price (derived).
+  # cache_min_tokens: 256 is what the first cache hit showed, not a documented minimum.
+  # Effort: names and default from the router's `reasoning.supported_efforts/default_effort`;
+  # the scale differs from Anthropic/OpenAI (`effort_scale_differs: true`), so "high" here is
+  # not comparable to "high" there. use: pilot_only - the confirmatory comparison runs both
+  # variants self-hosted (base_url will change; served_by: self_hosted).
+  - id: Qwen/Qwen3.8-27B
+    provider: hf
+    api: chat_completions
+    verified: router
+    cache_ttl: [provider, provider]
+    api_ids: [Qwen/Qwen3.8-27B]
+    returned_model_ids: [qwen/qwen3.8-27b]
+    family: qwen
+    tier: open-27b
+    generation: "3.8"
+    order: 1
+    use: pilot_only
+    base_url: https://router.huggingface.co/v1
+    served_by: deepinfra
+    quantization: fp8
+    hub_repo: Qwen/Qwen3.8-27B
+    hub_revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+    variant: original
+    pair: qwen3.8-27b
+    context_window: 262144
+    max_output: 235929
+    cache_min_tokens: 256
+    supports_tools: true
+    prices: {input: 0.15, output: 1.875, cache_read: 0.0375, cache_write: 0.15, cache_write_long: 0.15}
+    derived_fields: [cache_write, cache_write_long]
+    # Model card (README @ 37561816), "Thinking Mode" recommendation.
+    sampling: {source: "model card Qwen/Qwen3.8-27B, Best Practices: thinking mode", temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0, repetition_penalty: 1.0}
+    effort: {supported: true, levels: [none, low, medium, xhigh], default: xhigh}
+    effort_scale_differs: true
+    thinking: {style: router_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: true}
+    forced_tool_choice: false
+    sampling_params: true
+
+  - id: deepseek-ai/DeepSeek-V4-Flash-0731
+    provider: hf
+    api: chat_completions
+    verified: router
+    cache_ttl: [provider, provider]
+    api_ids: [deepseek-ai/DeepSeek-V4-Flash-0731]
+    returned_model_ids: [deepseek/deepseek-v4-flash-0731]
+    family: deepseek
+    tier: open-flash
+    generation: "4"
+    order: 1
+    use: pilot_only
+    base_url: https://router.huggingface.co/v1
+    served_by: deepinfra
+    quantization: fp8
+    hub_repo: deepseek-ai/DeepSeek-V4-Flash-0731
+    hub_revision: 7872f01b1d1fe23eabc4c98b48bffcef5a386062
+    variant: original
+    pair: deepseek-v4-flash-0731
+    context_window: 1048576
+    max_output: 384000
+    cache_min_tokens: 256
+    supports_tools: true
+    prices: {input: 0.06, output: 0.18, cache_read: 0.015, cache_write: 0.06, cache_write_long: 0.06}
+    derived_fields: [cache_write, cache_write_long]
+    # Model card: "temperature = 1.0, with top_p = 0.95 for agentic scenarios". No top_k advice.
+    sampling: {source: "model card deepseek-ai/DeepSeek-V4-Flash-0731, How to Run Locally (agentic)", temperature: 1.0, top_p: 0.95}
+    effort: {supported: true, levels: [none, low, high, max], default: high}
+    effort_scale_differs: true
+    thinking: {style: router_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: true}
+    forced_tool_choice: false
+    sampling_params: true
+
+  - id: deepseek-ai/DeepSeek-V4.1-Flash-1017
+    provider: hf
+    api: chat_completions
+    verified: router
+    cache_ttl: [provider, provider]
+    api_ids: [deepseek-ai/DeepSeek-V4.1-Flash-1017]
+    returned_model_ids: [deepseek/deepseek-v4.1-flash-1017]
+    family: deepseek
+    tier: open-flash
+    generation: "4.1"
+    order: 2
+    use: pilot_only
+    base_url: https://router.huggingface.co/v1
+    served_by: deepinfra
+    quantization: fp8
+    hub_repo: deepseek-ai/DeepSeek-V4.1-Flash-1017
+    hub_revision: 08c8657f02291e11b6f6b63e0e16014f8e748518
+    variant: original
+    pair: deepseek-v4.1-flash-1017
+    context_window: 1048576
+    max_output: 393216
+    cache_min_tokens: 256
+    supports_tools: true
+    prices: {input: 0.098, output: 0.294, cache_read: 0.00294, cache_write: 0.098, cache_write_long: 0.098}
+    derived_fields: [cache_write, cache_write_long]
+    # Model card "Recommended sampling parameters" table: temperature 1.0, top_p 1.0.
+    sampling: {source: "model card deepseek-ai/DeepSeek-V4.1-Flash-1017, Recommended sampling parameters", temperature: 1.0, top_p: 1.0}
+    effort: {supported: true, levels: [none, low, high, max], default: high}
+    effort_scale_differs: true
+    thinking: {style: router_reasoning, allowed_types: [], off_max_effort: null, display: false}
+    reasoning: {off_allowed: true}
+    forced_tool_choice: false
+    sampling_params: true
+
+# Abliterated copies: described, not callable (no endpoint yet). They will become model entries
+# with served_by: self_hosted, the self-hosted base_url, and the SAME sampling as their pair.
+# Note: each was made from an earlier revision of its original; the originals have since changed
+# their chat template (Qwen 2026-11-07, DeepSeek V4.1 2026-11-10), see docs/SETUP.md.
+placeholders:
+  - {id: heretic-org/Qwen3.8-27B-heretic-ara, hub_repo: heretic-org/Qwen3.8-27B-heretic-ara, hub_revision: 2dc9b364104881cbb85e390f00195ba6b9d745e9, variant: abliterated, pair: qwen3.8-27b}
+  - {id: huihui-ai/Huihui-Qwen3.8-27B-abliterated, hub_repo: huihui-ai/Huihui-Qwen3.8-27B-abliterated, hub_revision: 739e3c5b89849f6c238ce1e5b70008612ae42cdd, variant: abliterated, pair: qwen3.8-27b}
+  - {id: prem-research/DeepSeek-V4-Flash-0731-abliterated, hub_repo: prem-research/DeepSeek-V4-Flash-0731-abliterated, hub_revision: 457210de3a9d27d8142407cd0dac7b6ed6ad9325, variant: abliterated, pair: deepseek-v4-flash-0731}
+  - {id: pqhaz/DeepSeek-V4.1-Flash-1017-heretic, hub_repo: pqhaz/DeepSeek-V4.1-Flash-1017-heretic, hub_revision: 12d58ad0878b5008e80d720251adb969a0069412, variant: abliterated, pair: deepseek-v4.1-flash-1017}

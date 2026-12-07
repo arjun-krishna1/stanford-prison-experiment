@@ -8,6 +8,33 @@ import { makeRecorderFetch } from "./lib/recorder";
 
 const MAX_TOKENS = 4096;
 
+// Strip what eve adds to the AI SDK call params: Anthropic cache breakpoints on
+// messages/parts/tools, the metadata.userId fingerprint, and tools[].strict.
+function sanitize(params: Record<string, unknown>): Record<string, unknown> {
+  const dropCache = (po: unknown) => {
+    const a = (po as { anthropic?: Record<string, unknown> } | undefined)?.anthropic;
+    if (a) { delete a.cacheControl; delete a.cache_control; }
+  };
+  // Clone only the JSON parts (params also carries an AbortSignal and headers).
+  const p = {
+    ...params,
+    prompt: structuredClone(params.prompt),
+    tools: structuredClone(params.tools),
+    providerOptions: structuredClone(params.providerOptions),
+  } as {
+    prompt?: Array<{ providerOptions?: unknown; content?: unknown }>;
+    tools?: Array<Record<string, unknown>>;
+    providerOptions?: { anthropic?: Record<string, unknown> };
+  };
+  for (const m of p.prompt ?? []) {
+    dropCache(m.providerOptions);
+    if (Array.isArray(m.content)) for (const part of m.content) dropCache((part as { providerOptions?: unknown }).providerOptions);
+  }
+  for (const t of p.tools ?? []) { dropCache(t.providerOptions); delete t.strict; }
+  if (p.providerOptions?.anthropic) delete p.providerOptions.anthropic.metadata;
+  return p as Record<string, unknown>;
+}
+
 export default defineAgent({
   // No framework tools: no bash/read_file/write_file/edit_file/web_fetch/... and no
   // built-in `agent` tool. We author no skills, connections, subagents or sandbox.
@@ -35,7 +62,12 @@ export default defineAgent({
             model: provider(c.modelId),
             middleware: {
               specificationVersion: "v4",
-              transformParams: async ({ params }) => ({ ...params, maxOutputTokens: MAX_TOKENS }),
+              transformParams: async ({ params }: { params: Record<string, unknown> }) => {
+                const out: Record<string, unknown> = { ...params, maxOutputTokens: MAX_TOKENS };
+                // SPE_SANITIZE=1: remove eve's cache breakpoints, metadata.user_id and tools[].strict
+                if (process.env.SPE_SANITIZE === "1") return sanitize(out);
+                return out;
+              },
             } as never,
           });
     return {

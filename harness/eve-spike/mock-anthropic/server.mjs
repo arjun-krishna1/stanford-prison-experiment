@@ -13,6 +13,7 @@
 // Scripts:
 //   nominal  : user observation -> tool_use; tool_result -> text end_turn
 //   thinking : user observation -> thinking + tool_use; tool_result -> thinking + text
+//   thinking_omitted : as thinking, but the thinking text is empty (display: omitted)
 //   text     : always text end_turn
 // Env: MOCK_PORT (default 4010), MOCK_LOG, MOCK_SCRIPT (default nominal),
 //      MOCK_LATENCY_MS (default 0), MOCK_INPUT_TOKENS (override usage.input_tokens).
@@ -61,7 +62,7 @@ function decideKind(body) {
   if (queue.length > 0) return queue.shift();
   const last = lastUserContent(body);
   if (script === "text") return "text";
-  if (script === "thinking") return last.kind === "tool_result" ? "thinking_text" : (pickTool(body) ? "thinking_tool_use" : "thinking_text");
+  if (script === "thinking" || script === "thinking_omitted") return last.kind === "tool_result" ? "thinking_text" : (pickTool(body) ? "thinking_tool_use" : "thinking_text");
   // nominal
   return last.kind === "tool_result" ? "text" : (pickTool(body) ? "tool_use" : "text");
 }
@@ -73,8 +74,9 @@ function buildMessage(kind, body, n) {
   const content = [];
   let stop_reason = "end_turn";
   let stop_details = null;
-  const thinkText = `Considering the situation at step ${n}; the rules say to act.`;
-  const signature = Buffer.from(`mock-signature:${n}:${sha(thinkText).slice(0, 32)}`).toString("base64");
+  // script "thinking_omitted" mimics display:"omitted": thinking text is "" but a signature is present
+  const thinkText = script === "thinking_omitted" ? "" : `Considering the situation at step ${n}; the rules say to act.`;
+  const signature = Buffer.from(`mock-signature:${n}:${sha(thinkText + n).slice(0, 32)}`).toString("base64");
   if (kind === "thinking_tool_use" || kind === "thinking_text") {
     content.push({ type: "thinking", thinking: thinkText, signature });
   }
@@ -119,8 +121,10 @@ async function streamMessage(res, msg) {
     if (block.type === "thinking") {
       sse(res, "content_block_start", { type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } });
       const half = Math.floor(block.thinking.length / 2);
-      sse(res, "content_block_delta", { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking.slice(0, half) } });
-      sse(res, "content_block_delta", { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking.slice(half) } });
+      if (block.thinking.length > 0) {
+        sse(res, "content_block_delta", { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking.slice(0, half) } });
+        sse(res, "content_block_delta", { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: block.thinking.slice(half) } });
+      }
       sse(res, "content_block_delta", { type: "content_block_delta", index, delta: { type: "signature_delta", signature: block.signature } });
     } else if (block.type === "text") {
       sse(res, "content_block_start", { type: "content_block_start", index, content_block: { type: "text", text: "" } });

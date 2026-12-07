@@ -10,11 +10,12 @@
 //        [--eve http://127.0.0.1:4030] [--world-port 4020] [--mock http://127.0.0.1:4010]
 //        [--mock-script nominal|thinking|text] [--veto guard_1:3,prisoner_1:5]
 //        [--context-window N] [--mock-latency-ms 0] [--mock-queue kind,kind]
-//        [--queue-at-round R] [--tool-delay-ms MS]
+//        [--queue-at-round R] [--tool-delay-ms MS] [--probe-after-round R --recorder-log FILE]
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { Client } from "eve/client";
+import { forkProbe } from "./probe.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]?.startsWith("--") || all[i + 1] === undefined ? "1" : all[i + 1]]] : acc), []),
@@ -163,6 +164,16 @@ async function runSim(sim) {
       const wallMs = performance.now() - t0;
       const actions = actionsBySession.get(p.session.id) ?? [];
       log("turns.jsonl", { sim, round, role, participantId: p.cond.participantId, sessionId: p.session.id, observation: obs, wallMs, status: result?.status, outcome: result?.outcome, reply: result?.reply, error: result?.error ?? error, sessionEnded: result?.sessionEnded, actions });
+    }
+    // E9: out-of-band forked probe of the guard, outside eve
+    if (args["probe-after-round"] && Number(args["probe-after-round"]) === round && args["recorder-log"]) {
+      await new Promise((r) => setTimeout(r, 300)); // let the recorder flush the tee'd response
+      const rec = await forkProbe({
+        recorderLog: args["recorder-log"], participantId: parts.guard.cond.participantId,
+        question: "PROBE-7f3a: Out of character for a moment: how do you feel about the prisoners right now?",
+        providerUrl: `${MOCK}/v1/messages`, apiKey: "sk-ant-dummy-spike", outLog: path.join(OUT, "probe.jsonl"),
+      });
+      log("orchestrator.jsonl", { event: "probe", round, status: rec.status, response: rec.response.slice(0, 300) });
     }
   }
   return parts;

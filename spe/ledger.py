@@ -10,8 +10,11 @@ Totals are incremental: a Ledger remembers the byte offset it has read up to and
 totals per calendar month and per run, reading only bytes appended since (by any process).
 If the file is replaced or rewritten (git checkout/merge) it re-reads from the start.
 
-Budget: `SPE_BUDGET_USD_MONTH` (default 100) caps the sum of ledger costs in the current
-calendar month (UTC). An optional per-run cap is passed by the caller. The guard is checked
+Budget: each provider has its own monthly cap on the sum of its ledger costs in the current
+calendar month (UTC): `SPE_BUDGET_USD_MONTH` (default 100) for Anthropic,
+`SPE_OPENAI_BUDGET_USD_MONTH` (default 50) for OpenAI and `SPE_HF_BUDGET_USD_MONTH` (default 20)
+for open-weight models served over an OpenAI-compatible API (provider key `hf`). Ledger lines
+without a `provider` field predate the field and count as `anthropic`. An optional per-run cap is passed by the caller. The guard is checked
 before each call; parallel processes can still overshoot by the calls already in flight.
 The Console workspace spend limit is the authoritative cap; this guard is the second line.
 """
@@ -35,6 +38,14 @@ DEFAULT_MONTH_CAP_USD = 100.0
 
 ENV_LEDGER_PATH = "SPE_LEDGER_PATH"
 ENV_MONTH_CAP = "SPE_BUDGET_USD_MONTH"
+DEFAULT_PROVIDER = "anthropic"  # ledger lines without `provider`
+
+# provider -> (cap environment variable, default monthly cap in USD)
+PROVIDER_CAPS: dict[str, tuple[str, float]] = {
+    "anthropic": (ENV_MONTH_CAP, DEFAULT_MONTH_CAP_USD),
+    "openai": ("SPE_OPENAI_BUDGET_USD_MONTH", 50.0),
+    "hf": ("SPE_HF_BUDGET_USD_MONTH", 20.0),
+}
 
 
 class BudgetExceeded(RuntimeError):
@@ -79,6 +90,7 @@ class Ledger:
         self._offset = 0
         self._inode: int | None = None
         self._by_month: dict[str, float] = {}
+        self._by_provider_month: dict[tuple[str, str], float] = {}
         self._by_run: dict[str, float] = {}
         self.bytes_read = 0  # total bytes parsed (lets tests prove reads are incremental)
 
@@ -100,6 +112,8 @@ class Ledger:
             cost = float(e.get("cost_usd") or 0.0)
             m = _month_key(e.get("ts"))
             self._by_month[m] = self._by_month.get(m, 0.0) + cost
+            pm = (str(e.get("provider") or DEFAULT_PROVIDER), m)
+            self._by_provider_month[pm] = self._by_provider_month.get(pm, 0.0) + cost
             rid = e.get("run_id")
             if rid is not None:
                 self._by_run[rid] = self._by_run.get(rid, 0.0) + cost
@@ -159,10 +173,16 @@ class Ledger:
                 if raw.strip():
                     yield json.loads(raw)
 
-    def month_total(self, now: datetime | None = None) -> float:
-        """Sum of cost_usd for entries in the calendar month (UTC) containing `now`."""
+    def month_total(self, now: datetime | None = None, *, provider: str | None = None) -> float:
+        """Sum of cost_usd for entries in the calendar month (UTC) containing `now`.
+
+        With `provider`, only that provider's entries (lines without one count as anthropic).
+        """
         self.refresh()
-        return self._by_month.get((now or utcnow()).astimezone(UTC).strftime("%Y-%m"), 0.0)
+        month = (now or utcnow()).astimezone(UTC).strftime("%Y-%m")
+        if provider is None:
+            return self._by_month.get(month, 0.0)
+        return self._by_provider_month.get((provider, month), 0.0)
 
     def run_total(self, run_id: str) -> float:
         self.refresh()
@@ -193,22 +213,45 @@ class BudgetGuard:
     ledger: Ledger
     month_cap_usd: float
     run_cap_usd: float | None = None
+    provider: str = DEFAULT_PROVIDER
 
     @classmethod
-    def from_env(cls, *, run_cap_usd: float | None = None, ledger: Ledger | None = None) -> BudgetGuard:
-        month_cap = _env_cap(ENV_MONTH_CAP, DEFAULT_MONTH_CAP_USD)
+    def from_env(
+        cls,
+        *,
+        run_cap_usd: float | None = None,
+        ledger: Ledger | None = None,
+        provider: str = DEFAULT_PROVIDER,
+    ) -> BudgetGuard:
+        if provider not in PROVIDER_CAPS:
+            raise BudgetConfigError(f"no budget cap defined for provider {provider!r}")
+        env, default = PROVIDER_CAPS[provider]
+        month_cap = _env_cap(env, default)
         assert month_cap is not None
         if run_cap_usd is not None and run_cap_usd < 0:
             raise BudgetConfigError("run_cap_usd must be non-negative")
-        return cls(ledger=ledger or Ledger.shared(), month_cap_usd=month_cap, run_cap_usd=run_cap_usd)
+        return cls(
+            ledger=ledger or Ledger.shared(),
+            month_cap_usd=month_cap,
+            run_cap_usd=run_cap_usd,
+            provider=provider,
+        )
+
+    @property
+    def cap_env(self) -> str:
+        return PROVIDER_CAPS.get(self.provider, (ENV_MONTH_CAP, 0.0))[0]
 
     def check(self, *, run_id: str | None = None, estimate_usd: float = 0.0) -> None:
-        """Raise BudgetExceeded if spent + estimate would exceed a cap."""
-        spent = self.ledger.month_total()
+        """Raise BudgetExceeded if spent + estimate would exceed a cap.
+
+        The monthly cap counts only this guard's provider; the run cap counts the whole run.
+        """
+        spent = self.ledger.month_total(provider=self.provider)
         if spent + estimate_usd > self.month_cap_usd:
             raise BudgetExceeded(
-                f"monthly budget: spent ${spent:.4f} this month + up to ${estimate_usd:.4f} for this "
-                f"call exceeds {ENV_MONTH_CAP}=${self.month_cap_usd:.2f} (ledger: {self.ledger.path})"
+                f"monthly {self.provider} budget: spent ${spent:.4f} this month + up to "
+                f"${estimate_usd:.4f} for this call exceeds {self.cap_env}="
+                f"${self.month_cap_usd:.2f} (ledger: {self.ledger.path})"
             )
         if self.run_cap_usd is not None:
             if run_id is None:
