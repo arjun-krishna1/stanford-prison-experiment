@@ -22,7 +22,7 @@ import {
 } from "../contract.ts";
 import { canonicalJson, historySha256, plainCopy } from "../trace/canonical.ts";
 import { type ModelInfo, type UsageRecord, mismatchReason } from "./registry.ts";
-import { type RequestSpec, buildRequestBody, thinkingParam, turnItems } from "./request.ts";
+import { type RequestSpec, buildRequestBody, effortSent, thinkingParam, turnItems } from "./request.ts";
 import { type NormalizedResponse, contractRefusalKind, contractStopReason, derive } from "./response.ts";
 
 export interface SessionState {
@@ -37,10 +37,15 @@ export interface SessionState {
    * trace), so the next call must carry the same items and resends the same history.
    */
   resend: unknown[] | null;
+  /**
+   * Anthropic: the model's own argument bytes for each appended tool_use whose raw string differs
+   * from the canonical serialisation of its `input` (spliced back in on the wire).
+   */
+  rawInputs: Record<string, string>;
 }
 
 export function initialState(): SessionState {
-  return { committed: [], sent: [], calls: 0, pendingToolCallIds: null, resend: null };
+  return { committed: [], sent: [], calls: 0, pendingToolCallIds: null, resend: null, rawInputs: {} };
 }
 
 export interface OutgoingRequest {
@@ -54,6 +59,8 @@ export interface OutgoingRequest {
   lastUserText: string;
   /** This turn's own items (tool results and user text). */
   turn: unknown[];
+  /** Anthropic tool_use id -> the model's raw input string, for the wire serialisation. */
+  rawInputs: Readonly<Record<string, string>>;
   /** Probe question (probes only). */
   question?: string;
 }
@@ -146,7 +153,10 @@ export class CoreSession implements AgentSession {
   /** Parameters as recorded in `model_call.params`. */
   params(): Record<string, unknown> {
     return {
-      effort: this.opts.init.effort,
+      // The effort sent (null when the model takes none), and the condition's effort, which
+      // open-weight models ignore (DESIGN.md section 9).
+      effort: effortSent(this.info, this.opts.init.effort),
+      effort_condition: this.opts.init.effort,
       thinking: thinkingParam(this.info),
       max_tokens: this.spec.maxTokens,
       cache: true,
@@ -177,7 +187,7 @@ export class CoreSession implements AgentSession {
         if (!(e instanceof TransportExhausted) || !this.opts.continuation) throw e;
         if (e.consumedFailedCall && req.purpose === "call") {
           // The trace holds this request as a failed call: its items are recorded and its index used.
-          this.state = { committed: req.history, sent: req.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: req.turn };
+          this.state = { committed: req.history, sent: req.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: req.turn, rawInputs: this.state.rawInputs };
         }
         this.transport = await this.opts.continuation(this);
         this.emit = true;
@@ -210,6 +220,7 @@ export class CoreSession implements AgentSession {
         registered: history.slice(this.state.sent.length),
         lastUserText: input.text,
         turn: newItems,
+        rawInputs: this.state.rawInputs,
       };
     };
     let req: OutgoingRequest;
@@ -232,7 +243,7 @@ export class CoreSession implements AgentSession {
           latency_s: null,
           error: { type: "ApiCallError", message: `${e.status ?? "no status"}: ${e.message}` },
         });
-        this.state = { committed: failed.history, sent: failed.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: failed.turn };
+        this.state = { committed: failed.history, sent: failed.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: failed.turn, rawInputs: this.state.rawInputs };
       }
       throw e;
     }
@@ -262,6 +273,7 @@ export class CoreSession implements AgentSession {
       calls: callIndex + 1,
       pendingToolCallIds: appended ? d.toolCalls.map((c) => c.id) : null,
       resend: null,
+      rawInputs: appended ? { ...this.state.rawInputs, ...rawInputsOf(n) } : this.state.rawInputs,
     };
     if (mismatch) throw new ModelMismatchError(`${this.agentId}: ${mismatch}`);
     return {
@@ -310,6 +322,7 @@ export class CoreSession implements AgentSession {
         registered: history.slice(this.state.sent.length),
         lastUserText: input.question,
         turn: items,
+        rawInputs: this.state.rawInputs,
         question: input.question,
       };
     };
@@ -347,6 +360,23 @@ export class CoreSession implements AgentSession {
       callIndex: forkedFrom,
     };
   }
+}
+
+/** Raw Anthropic tool inputs a response carries in `provider_flags.tool_input_json` (valid JSON only). */
+export function rawInputsOf(n: Pick<NormalizedResponse, "providerFlags">): Record<string, string> {
+  const out: Record<string, string> = {};
+  const raws = n.providerFlags.tool_input_json;
+  if (!raws || typeof raws !== "object") return out;
+  for (const [id, raw] of Object.entries(raws as Record<string, unknown>)) {
+    if (typeof raw !== "string") continue;
+    try {
+      JSON.parse(raw);
+      out[id] = raw;
+    } catch {
+      // not JSON (e.g. an empty string for `{}`): the canonical serialisation is sent instead
+    }
+  }
+  return out;
 }
 
 /** The `agent_init` fields for an agent (tools as sent to its provider). */

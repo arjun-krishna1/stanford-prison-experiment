@@ -79,6 +79,7 @@ test("the integrity check ignores moved cache markers and catches edits", () => 
     api: "messages",
     hasSystem: true,
     expectedBody: body,
+    wireBody: null,
     previousHistory: prev,
     registered: added,
     firstBodySha: null,

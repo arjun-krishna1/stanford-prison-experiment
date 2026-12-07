@@ -21,6 +21,8 @@ export interface MockReply {
   streamError?: boolean;
   /** Close the stream without a terminal event. */
   cutStream?: boolean;
+  /** Never answer (the request is recorded; the connection stays open until stop()). */
+  hang?: boolean;
   /** Returned model id (default: the requested one, for the router its returned_model_ids form). */
   model?: string;
   /** Router: upstream provider reported in the chunks. */
@@ -69,8 +71,9 @@ export class MockServer {
   }
 
   async stop(): Promise<void> {
-    await new Promise<void>((r) => this.server?.close(() => r()));
+    const closed = new Promise<void>((r) => this.server?.close(() => r()));
     this.server?.closeAllConnections?.();
+    await closed;
   }
 
   get baseUrls(): { anthropic: string; openai: string; hf: string } {
@@ -105,6 +108,7 @@ export class MockServer {
       const n = this.requests.length + 1;
       this.requests.push({ n, api, path: req.url ?? "", headers, raw, body });
       const r = this.queue.shift() ?? { text: `Acknowledged (reply ${n}).` };
+      if (r.hang) return;
       if (r.http) {
         res.writeHead(r.http.status, { "content-type": "application/json", ...(r.http.headers ?? {}) });
         res.end(JSON.stringify(r.http.body ?? { error: { type: "api_error", message: "mock error" } }));

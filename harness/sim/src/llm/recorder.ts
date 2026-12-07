@@ -44,6 +44,11 @@ export interface AttemptSpec {
   hasSystem: boolean;
   /** The body we built (Pi's payload is replaced by it in the payload hook). */
   expectedBody: Record<string, unknown>;
+  /**
+   * The exact bytes to send (our serialisation of expectedBody, with the model's raw tool-input
+   * strings spliced in). The SDK's serialisation is checked and then replaced by these bytes.
+   */
+  wireBody: string | null;
   /** History of the agent's previous request. */
   previousHistory: readonly unknown[];
   /** Items registered since then (the appended response and the new turn's items). */
@@ -124,17 +129,26 @@ export function makeRecorderFetch(spec: AttemptSpec, log: WireLog, env: NodeJS.P
       log.append({ ...base, phase: "integrity_violation", url, reason: outcome.integrity.message });
       throw outcome.integrity;
     }
-    const bodyText = init.body;
-    const sha = sha256Text(bodyText);
-    outcome.bodySha = sha;
     let body: Record<string, unknown>;
+    let problem: string | null = null;
     try {
-      body = JSON.parse(bodyText) as Record<string, unknown>;
+      body = JSON.parse(init.body) as Record<string, unknown>;
     } catch {
       outcome.integrity = new HistoryIntegrityError("request body is not JSON");
       throw outcome.integrity;
     }
-    let problem = integrityProblem(spec, body);
+    problem = integrityProblem(spec, body);
+    const bodyText = spec.wireBody ?? init.body;
+    if (!problem && spec.wireBody !== null) {
+      // The bytes we send instead of the SDK's must carry the same request.
+      try {
+        if (canonicalJson(JSON.parse(spec.wireBody)) !== canonicalJson(body)) problem = "wire serialisation differs from the request";
+      } catch {
+        problem = "wire serialisation is not JSON";
+      }
+    }
+    const sha = sha256Text(bodyText);
+    outcome.bodySha = sha;
     if (!problem && spec.firstBodySha !== null && sha !== spec.firstBodySha) problem = "a retry is not byte-identical to the first attempt";
     if (problem) {
       outcome.integrity = new HistoryIntegrityError(`${spec.agentId} call ${spec.callIndex}: ${problem}`);
@@ -150,6 +164,7 @@ export function makeRecorderFetch(spec: AttemptSpec, log: WireLog, env: NodeJS.P
     }
     const headers = new Headers(init.headers ?? {});
     for (const name of dropped) headers.delete(name);
+    headers.delete("content-length"); // the body may have been re-serialised
     const loggedHeaders: Record<string, string> = {};
     const authPresent: string[] = [];
     headers.forEach((v, k) => {
@@ -160,7 +175,7 @@ export function makeRecorderFetch(spec: AttemptSpec, log: WireLog, env: NodeJS.P
     outcome.startedAt = performance.now();
     let res: Response;
     try {
-      res = await fetch(input, { ...init, headers });
+      res = await fetch(input, { ...init, headers, body: bodyText });
     } catch (e) {
       outcome.networkError = e;
       outcome.latencyMs = performance.now() - outcome.startedAt;

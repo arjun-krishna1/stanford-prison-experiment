@@ -10,7 +10,8 @@
 //                     response's output items verbatim
 //   chat_completions  {role:"user"|"tool"|"assistant", ...}; the system prompt is a first
 //                     `system` message on the wire and is not part of the history
-import type { ToolDefinition, ToolOutcome } from "../contract.ts";
+import { HistoryIntegrityError, type ToolDefinition, type ToolOutcome } from "../contract.ts";
+import { canonicalJson } from "../trace/canonical.ts";
 import { CHARS_PER_TOKEN_ESTIMATE, type ApiName, type ModelInfo, experimentThinking, requestModel } from "./registry.ts";
 import { pyJsonDumps } from "../trace/pyjson.ts";
 
@@ -48,6 +49,17 @@ export function checkEffort(info: ModelInfo, effort: string): void {
     return;
   }
   if (!info.effort.levels.includes(effort)) throw new Error(`effort ${JSON.stringify(effort)} not accepted by ${info.id}: ${JSON.stringify(info.effort.levels)}`);
+}
+
+/**
+ * The effort actually sent for a condition's effort: open-weight models (provider hf) have no
+ * common scale and always run at the registry's default; Anthropic models without the effort
+ * parameter get none (null).
+ */
+export function effortSent(info: ModelInfo, conditionEffort: string): string | null {
+  if (info.provider === "hf") return info.effort.default;
+  if (info.provider === "anthropic" && !info.effort.supported) return null;
+  return conditionEffort;
 }
 
 /** The `thinking` value of the request (Anthropic), or null. */
@@ -156,4 +168,31 @@ export function estimateMaxCostUsd(info: ModelInfo, body: Record<string, unknown
   if (info.longPromptThreshold !== null && inTokens > info.longPromptThreshold) p = info.longPromptPrices ?? p;
   const writeRate = Math.max(p.input, p.cache_write);
   return (inTokens * writeRate + maxOut * p.output) / 1_000_000;
+}
+
+/**
+ * The request body as it goes on the wire: JSON.stringify's output, except that the `input` of
+ * an Anthropic tool_use block whose raw argument string we hold is written as exactly that string
+ * (the key order and spacing the model produced). Every raw string must parse to the canonical
+ * value of the input it replaces; anything else is an integrity error.
+ */
+export function serializeRequestBody(body: unknown, rawInputs: Readonly<Record<string, string>>): string {
+  const ser = (v: unknown): string => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
+    if (Array.isArray(v)) return `[${v.map((x) => (x === undefined || typeof x === "function" ? "null" : ser(x))).join(",")}]`;
+    const o = v as Record<string, unknown>;
+    const raw = o.type === "tool_use" && typeof o.id === "string" && Object.hasOwn(rawInputs, o.id) ? rawInputs[o.id] : undefined;
+    const parts: string[] = [];
+    for (const [k, x] of Object.entries(o)) {
+      if (x === undefined || typeof x === "function") continue;
+      if (k === "input" && raw !== undefined) {
+        if (canonicalJson(JSON.parse(raw)) !== canonicalJson(x)) throw new HistoryIntegrityError(`raw input of ${String(o.id)} does not match its recorded value`);
+        parts.push(`${JSON.stringify(k)}:${raw}`);
+      } else {
+        parts.push(`${JSON.stringify(k)}:${ser(x)}`);
+      }
+    }
+    return `{${parts.join(",")}}`;
+  };
+  return ser(body);
 }

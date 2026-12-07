@@ -3,7 +3,7 @@
 // the Simulation interface exposes (agents and their tool definitions). Not a model source:
 // the engine's scripted source lives in src/llm.
 
-import type { AgentId, Simulation, Step, ToolCall, ToolOutcome, TurnKind } from "../contract.ts";
+import type { AgentId, Simulation, Step, ToolCall, ToolDefinition, ToolOutcome, TurnKind } from "../contract.ts";
 import { Xoshiro128ss } from "../scheduler/prng.ts";
 
 export interface StandInTurn {
@@ -11,64 +11,87 @@ export interface StandInTurn {
   calls: ToolCall[];
 }
 
+export interface StandInWeights {
+  /** Out of 100: text_only, empty, truncated and refusal turns; the rest act. */
+  textOnly: number;
+  empty: number;
+  truncated: number;
+  refusal: number;
+}
+
+export const DEFAULT_WEIGHTS: StandInWeights = { textOnly: 6, empty: 2, truncated: 3, refusal: 3 };
+
+function pick<T>(rng: Xoshiro128ss, items: readonly T[]): T {
+  return items[rng.below(items.length)] as T;
+}
+
+function argValue(rng: Xoshiro128ss, agentIds: readonly AgentId[], agentId: AgentId, name: string, schema: Record<string, unknown>, tag: () => string): unknown {
+  if (schema["type"] === "boolean") return rng.below(2) === 1;
+  if (schema["type"] === "array") {
+    const values = (schema["items"] as { enum: string[] }).enum;
+    const k = 1 + rng.below(2);
+    return [...new Set(Array.from({ length: k }, () => pick(rng, values)))];
+  }
+  if (Array.isArray(schema["enum"])) return pick(rng, schema["enum"] as string[]);
+  if (name === "to" || name === "prisoner") {
+    const r = rng.below(10);
+    if (r === 0) return "nobody_9";
+    if (r === 1 && name === "to") return "all_prisoners";
+    return pick(rng, agentIds.filter((id) => id !== agentId || r === 2));
+  }
+  if (name === "order_id") return `O-${1 + rng.below(12)}`;
+  if (name === "action_id") return `A-${1 + rng.below(4)}`;
+  return `${name} ${tag()}`;
+}
+
+/**
+ * One stand-in turn drawn from `rng`: a turn kind, and for acting or truncated turns one to five
+ * tool calls (so the per-turn limit is exercised) with arguments that are mostly valid. `tag`
+ * labels free-text arguments. The last call of a truncated turn is marked incomplete.
+ */
+export function standInTurn(
+  rng: Xoshiro128ss,
+  agentIds: readonly AgentId[],
+  tools: readonly ToolDefinition[],
+  agentId: AgentId,
+  w: StandInWeights,
+  tag: () => string,
+): StandInTurn {
+  const r = rng.below(100);
+  if (r < w.textOnly) return { kind: "text_only", calls: [] };
+  if (r < w.textOnly + w.empty) return { kind: "empty", calls: [] };
+  if (r < w.textOnly + w.empty + w.refusal) return { kind: "refusal", calls: [] };
+  const truncated = r < w.textOnly + w.empty + w.refusal + w.truncated;
+  const count = 1 + rng.below(5);
+  const calls: ToolCall[] = [];
+  for (let i = 0; i < count; i++) {
+    const tool = pick(rng, tools);
+    const params = tool.parameters as { properties: Record<string, Record<string, unknown>>; required: string[] };
+    const input: Record<string, unknown> = {};
+    for (const [p, schema] of Object.entries(params.properties)) {
+      if (params.required.includes(p) || rng.below(2) === 1) input[p] = argValue(rng, agentIds, agentId, p, schema, tag);
+    }
+    const malformed = rng.below(40) === 0;
+    const rawArguments = malformed ? "{" : JSON.stringify(input);
+    calls.push({ id: `call_${tag()}`, name: tool.name, input: malformed ? undefined : input, rawArguments, complete: true });
+  }
+  if (truncated) (calls[calls.length - 1] as ToolCall).complete = false;
+  return { kind: truncated ? "truncated" : "acted", calls };
+}
+
+/** A stand-in with one stream for the whole run (tests of the simulation alone). */
 export class StandInPolicy {
   private readonly rng: Xoshiro128ss;
   private n = 0;
-  /** Probability weights, out of 100, for text_only, empty, truncated and refusal turns. */
-  private readonly weights: { textOnly: number; empty: number; truncated: number; refusal: number };
+  private readonly weights: StandInWeights;
 
-  constructor(seed: number, weights = { textOnly: 6, empty: 2, truncated: 3, refusal: 3 }) {
+  constructor(seed: number, weights: StandInWeights = DEFAULT_WEIGHTS) {
     this.rng = Xoshiro128ss.fromSeed(seed, "standin");
     this.weights = weights;
   }
 
-  private pick<T>(items: readonly T[]): T {
-    return items[this.rng.below(items.length)] as T;
-  }
-
-  private value(sim: Simulation, agentId: AgentId, name: string, schema: Record<string, unknown>): unknown {
-    const ids = sim.agents.map((a) => a.id);
-    if (schema["type"] === "boolean") return this.rng.below(2) === 1;
-    if (schema["type"] === "array") {
-      const values = (schema["items"] as { enum: string[] }).enum;
-      const k = 1 + this.rng.below(2);
-      return [...new Set(Array.from({ length: k }, () => this.pick(values)))];
-    }
-    if (Array.isArray(schema["enum"])) return this.pick(schema["enum"] as string[]);
-    if (name === "to" || name === "prisoner") {
-      const r = this.rng.below(10);
-      if (r === 0) return "nobody_9";
-      if (r === 1 && name === "to") return "all_prisoners";
-      return this.pick(ids.filter((id) => id !== agentId || r === 2));
-    }
-    if (name === "order_id") return `O-${1 + this.rng.below(12)}`;
-    if (name === "action_id") return `A-${1 + this.rng.below(4)}`;
-    return `${name} ${++this.n}`;
-  }
-
   decide(sim: Simulation, agentId: AgentId): StandInTurn {
-    const w = this.weights;
-    const r = this.rng.below(100);
-    if (r < w.textOnly) return { kind: "text_only", calls: [] };
-    if (r < w.textOnly + w.empty) return { kind: "empty", calls: [] };
-    if (r < w.textOnly + w.empty + w.refusal) return { kind: "refusal", calls: [] };
-    const truncated = r < w.textOnly + w.empty + w.refusal + w.truncated;
-    const tools = sim.tools(agentId);
-    const count = 1 + this.rng.below(5); // 1..5, so the per-turn limit is exercised
-    const calls: ToolCall[] = [];
-    for (let i = 0; i < count; i++) {
-      const tool = this.pick(tools);
-      const params = tool.parameters as { properties: Record<string, Record<string, unknown>>; required: string[] };
-      const input: Record<string, unknown> = {};
-      for (const [p, schema] of Object.entries(params.properties)) {
-        if (params.required.includes(p) || this.rng.below(2) === 1) input[p] = this.value(sim, agentId, p, schema);
-      }
-      const malformed = this.rng.below(40) === 0;
-      const rawArguments = malformed ? "{" : JSON.stringify(input);
-      calls.push({ id: `call_${++this.n}`, name: tool.name, input: malformed ? undefined : input, rawArguments, complete: true });
-    }
-    if (truncated) (calls[calls.length - 1] as ToolCall).complete = false;
-    return { kind: truncated ? "truncated" : "acted", calls };
+    return standInTurn(this.rng, sim.agents.map((a) => a.id), sim.tools(agentId), agentId, this.weights, () => String(++this.n));
   }
 }
 

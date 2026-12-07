@@ -13,7 +13,7 @@ import { pyFloat, pyRound } from "../trace/pyjson.ts";
 import { DEFAULT_BASE_URLS, OPENAI_PLACEHOLDER_KEY, ROUTER_PLACEHOLDER_KEY, piCall } from "./pi.ts";
 import { type AttemptSpec, WireLog, makeRecorderFetch } from "./recorder.ts";
 import { type ModelInfo, type Registry, defaultRegistry, getModel, priceUsd } from "./registry.ts";
-import { type RequestSpec, checkEffort, estimateMaxCostUsd, renderTools } from "./request.ts";
+import { type RequestSpec, checkEffort, effortSent, estimateMaxCostUsd, renderTools, serializeRequestBody } from "./request.ts";
 import { type NormalizedResponse, StreamError, invalidPromptResponse, normalizeRaw } from "./response.ts";
 import { CoreSession, type Exchange, type OutgoingRequest, type SessionState, type Transport, agentInitFields } from "./session.ts";
 
@@ -146,6 +146,7 @@ class LiveTransport implements Transport {
         api: info.api,
         hasSystem: this.init.system !== "",
         expectedBody: req.body,
+        wireBody: serializeRequestBody(req.body, req.rawInputs),
         previousHistory: req.previousHistory,
         registered: req.registered,
         firstBodySha: firstSha,
@@ -208,7 +209,7 @@ class LiveTransport implements Transport {
       ledgerRecord(this.info, n, {
         runId: this.opts.writer.runId,
         tags: { harness: "spe-sim", agent_id: this.init.agent.id, call_index: req.callIndex, purpose: req.purpose, ...(this.opts.tags ?? {}) },
-        effort: this.init.effort,
+        effort: effortSent(this.info, this.init.effort),
         requestModel: req.body.model,
         costUsd: cost,
         costRegistry: registryCost,
@@ -236,10 +237,13 @@ function isInvalidPrompt(raw: string): boolean {
 export function prepareAgent(init: SessionInit, registry: Registry): { info: ModelInfo; spec: RequestSpec; nativeTools: unknown[] } {
   const info = getModel(init.agent.model, registry);
   if (info.id !== init.agent.model && !info.apiIds.includes(init.agent.model)) throw new Error(`unknown model ${init.agent.model}`);
-  checkEffort(info, init.effort);
+  // Open-weight models run at their registry default effort whatever the condition says.
+  const sent = effortSent(info, init.effort);
+  if (info.provider === "hf" && sent === null) throw new Error(`${info.id}: the registry gives no default effort`);
+  checkEffort(info, sent ?? init.effort);
   const nativeTools = renderTools(init.tools, info.api);
   if (init.maxOutputTokens <= 0 || init.maxOutputTokens > info.maxOutput) throw new Error(`maxOutputTokens must be in 1..${info.maxOutput} for ${info.id}`);
-  return { info, spec: { info, system: init.system, tools: nativeTools, effort: init.effort, maxTokens: init.maxOutputTokens }, nativeTools };
+  return { info, spec: { info, system: init.system, tools: nativeTools, effort: sent ?? init.effort, maxTokens: init.maxOutputTokens }, nativeTools };
 }
 
 export class LiveSource implements ModelSource {
