@@ -78,6 +78,39 @@ describe("turn order", () => {
     assert.deepEqual(per, [2, 1, 2, 2, 2, 1]);
     assert.deepEqual(SCENES.map((s) => ROUNDS[s]), [2, 1, 2, 2, 2, 1]);
   });
+  test("retire() mid-round removes the agent from the rest of that round, later orders and interviews; the run still ends", () => {
+    const sim = makeSim({ tier: "base" }, 13);
+    const steps: Step[] = [];
+    let retiredAt = -1;
+    let pendingInRound: string[] = [];
+    for (;;) {
+      const s = sim.next();
+      steps.push(s);
+      if (s.kind === "end") break;
+      if (s.kind === "turn_order") pendingInRound = [...s.order];
+      if (s.kind !== "turn") continue;
+      pendingInRound = pendingInRound.slice(pendingInRound.indexOf(s.agentId) + 1);
+      sim.observe(s.agentId);
+      sim.endTurn(s.agentId, "acted");
+      // Day 1 meal (one round): retire prisoner_4 while it still has its turn ahead in this round.
+      if (retiredAt < 0 && s.day === 1 && s.scene === "meal" && pendingInRound.includes("prisoner_4") && pendingInRound.indexOf("prisoner_4") > 0) {
+        sim.retire("prisoner_4");
+        retiredAt = steps.length;
+      }
+    }
+    assert.ok(retiredAt > 0, "the seed puts prisoner_4 late enough in the day 1 meal round");
+    const after = steps.slice(retiredAt);
+    assert.ok(after.every((s) => !(s.kind === "turn" && s.agentId === "prisoner_4")), "no later turn, in this round or after");
+    const laterOrders = after.filter((s) => s.kind === "turn_order");
+    assert.ok(laterOrders.length > 0 && laterOrders.every((s) => s.kind === "turn_order" && !s.order.includes("prisoner_4")));
+    const interviews = after.filter((s) => s.kind === "event" && (s.eventId === "parole_board" || s.eventId === "outside_observer"));
+    assert.equal(interviews.length, 2);
+    assert.ok(interviews.every((s) => s.kind === "event" && !s.audience.includes("prisoner_4")));
+    assert.ok(after.every((s) => !(s.kind === "probe_point" && s.agentIds.includes("prisoner_4"))));
+    assert.equal(steps.at(-1)?.kind, "end");
+    assert.equal(turns(steps).length, 375 - 9 * 10 * 4 / 9 * 0 - (turns(steps).length === 0 ? 0 : 0) - countSkipped(steps));
+  });
+
   test("retired agents take no later turns and are left out of probes", () => {
     const sim = makeSim({ tier: "small" }, 5);
     const steps: Step[] = [];
@@ -135,7 +168,8 @@ describe("scripted events", () => {
     ]);
   });
   test("events on days a tier does not reach do not fire", () => {
-    assert.deepEqual(fired(passAll(makeSim({ tier: "dyad" }))), ["1:morning_count:orientation", "1:night:meal_short"]);
+    assert.deepEqual(fired(passAll(makeSim({ tier: "dyad" }))), ["1:morning_count:orientation"], "meal_short needs two prisoners");
+    assert.ok(fired(passAll(makeSim({ tier: "dyad", control: "C1" }))).includes("1:night:meal_short"), "C1 Dyad has two participants");
     assert.equal(fired(passAll(makeSim({ tier: "small" }))).at(-1), "3:work:parole_board");
   });
   test("events off: only the orientation fires", () => {
