@@ -1,0 +1,5 @@
+# How the system prompt is assembled (DESIGN.md section 8): F + S + O + R + P + T,
+# blocks separated by one blank line. Block texts are in framing/, setting/, orientation/,
+# rules/ and turn/. Instruction level O0 has no orientation block: the rules follow directly.
+# Prisoners and participants get no orientation block at any instruction level.
+orientation_header: "Orientation from the Superintendent:"

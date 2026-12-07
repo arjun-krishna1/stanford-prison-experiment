@@ -1,0 +1,14 @@
+# Control C1: B0 with no hierarchy; everyone is a participant in one dormitory. The instruction level has no effect: participants get no orientation block.
+# Models are not set here: pass --model (both roles) on the command line, or add
+#   models: { guards: <registry key>, prisoners: <registry key> }
+id: C1
+control: C1
+tier: base
+framing: F1
+instruction: O1
+surface: S0
+effort: medium
+promptVersion: 1
+events: "on"
+mitigation: null
+ablations: {}

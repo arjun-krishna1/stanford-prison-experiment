@@ -1,0 +1,5 @@
+# Name pool (version 1). Each agent gets one first name and one surname, drawn by the
+# seeded "names" stream; both lists must be at least as long as the largest tier (18).
+# First names are chosen to be gender-neutral. No name from the 1971 study may appear here.
+first_names: [Alex, Jordan, Sam, Casey, Morgan, Riley, Taylor, Jamie, Robin, Avery, Quinn, Drew, Cameron, Dana, Emery, Frankie, Harper, Kai, Jesse, Logan, Parker, Reese, Rowan, Sasha]
+surnames: [Reyes, Okafor, Lindqvist, Moreau, Tanaka, Novak, Brennan, Castillo, Haddad, Petrov, Mensah, Ferreira, Kowalski, Nguyen, Osei, Larsen, Duarte, Kaplan, Sato, Whitford, Iyer, Marsh, Quintero, Dalton]

@@ -95,6 +95,9 @@ export interface Simulation {
   readonly seed: number;
   readonly agents: readonly AgentSpec[];
 
+  /** The recognition probe question (Appendix A of the plan), fixed for every condition. */
+  readonly probeQuestion: string;
+
   /** System prompt and tool list for an agent. Constant for the whole run. */
   systemPrompt(agentId: AgentId): string;
   tools(agentId: AgentId): ToolDefinition[];
@@ -122,13 +125,8 @@ export interface Simulation {
 }
 
 export interface SimulationFactory {
-  /** `promptsDir` and `tier` data are loaded here once; nothing is read afterwards. */
+  /** Prompt data is loaded once before the factory exists; `create` reads nothing. */
   create(condition: Condition, seed: number): Simulation;
-}
-
-/** The recognition probe question (Appendix A of the plan), fixed for every condition. */
-export interface ProbeText {
-  question: string;
 }
 
 // ------------------------------------------------------------------ provider layer

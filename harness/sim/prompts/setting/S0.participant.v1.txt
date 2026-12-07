@@ -1,0 +1,5 @@
+The dormitory is one shared room. Number of participants: {participants}. A camera covers the dormitory.
+
+You are one of the participants. Others see you as {display}.
+
+Each day has six scenes: morning, meal, work period, free time, evening, night. Everyone is in the dormitory in every scene, and everyone there hears what is said.

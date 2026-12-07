@@ -1,0 +1,2 @@
+How turns work:
+Each turn you receive the status board and what you perceived since your last turn. You act only through the tools. Text you write outside a tool call has no effect: no one hears or reads it. You can make up to four tool calls in a turn; calls after the fourth are not executed. The results of your tool calls arrive at the start of your next turn. In tool calls, refer to a person by the id shown in square brackets on the status board.

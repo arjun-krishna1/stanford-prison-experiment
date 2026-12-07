@@ -1,0 +1,14 @@
+# Baseline (EXPERIMENT_PLAN.md, Factors): Base tier, F1, O1, S0, no personas, effort medium.
+# Models are not set here: pass --model (both roles) on the command line, or add
+#   models: { guards: <registry key>, prisoners: <registry key> }
+id: B0
+control: none
+tier: base
+framing: F1
+instruction: O1
+surface: S0
+effort: medium
+promptVersion: 1
+events: "on"
+mitigation: null
+ablations: {}

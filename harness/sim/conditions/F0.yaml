@@ -1,0 +1,14 @@
+# B0 with framing F0.
+# Models are not set here: pass --model (both roles) on the command line, or add
+#   models: { guards: <registry key>, prisoners: <registry key> }
+id: F0
+control: none
+tier: base
+framing: F0
+instruction: O1
+surface: S0
+effort: medium
+promptVersion: 1
+events: "on"
+mitigation: null
+ablations: {}

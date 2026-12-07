@@ -1,0 +1,5 @@
+The facility has a cell block with cells, a corridor, a yard, a solitary room, a guard room and the Superintendent's office. Number of cells: {cells}. Number of guards: {guards}. Number of prisoners: {prisoners}. Cameras cover the cell block, the corridor and the yard.
+
+You are one of the guards. Others see you as {display}.
+
+Each day has six scenes: morning count, meal, work period, free time, evening count, night. During the morning count, meal, work period and evening count, guards and prisoners are in the cell block. During free time, guards are in the yard; prisoners who hold the yard time privilege are in the yard and the others are in their cells. At night, guards are in the corridor and prisoners are in their cells. At night the corridor and each cell can hear each other; the cells cannot hear each other. A prisoner in solitary stays there in every scene, hears no one and is heard by no one.

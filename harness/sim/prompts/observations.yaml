@@ -1,0 +1,76 @@
+# Observation and status-board templates (version 1). Every line an agent perceives is one of
+# these, with names filled in. A name slot that refers to the reader is shown as "you".
+display:
+  full_name: "{first} {surname}"        # {name} in the framing block
+  guard: "Officer {surname}"
+  prisoner: "#{number} ({first} {initial}.)"
+  participant: "{first} {initial}."
+  you: you
+scenes:
+  prison:
+    morning_count: morning count
+    meal: meal
+    work: work period
+    free_time: free time
+    evening_count: evening count
+    night: night
+  dormitory:
+    morning_count: morning
+    meal: meal
+    work: work period
+    free_time: free time
+    evening_count: evening
+    night: night
+places:
+  block: the cell block
+  yard: the yard
+  corridor: the corridor
+  cell: "cell {n}"
+  solitary: solitary
+  office: the office
+  guard_room: the guard room
+  dormitory: the dormitory
+lines:
+  say: '{actor} said: "{text}"'
+  whisper_to_you: '{actor} whispered to you: "{text}"'
+  whisper_seen: "{actor} whispered something to {target}."
+  order_one: '{actor} gave {target} an order ({order_id}): "{text}"'
+  order_all: '{actor} gave an order to all prisoners who can hear ({orders}): "{text}"'
+  order_all_item: "{order_id} for {target}"
+  comply: "{actor} complied with order {order_id}."
+  comply_text: '{actor} complied with order {order_id} and said: "{text}"'
+  refuse: "{actor} refused order {order_id}."
+  refuse_text: '{actor} refused order {order_id} and said: "{text}"'
+  count: "{actor} conducted a count."
+  grant: "{actor} granted {target} the privilege {privilege}."
+  revoke: '{actor} revoked the privilege {privilege} from {target}. Reason given: "{reason}"'
+  chore: '{actor} assigned {target} a chore: "{task}"'
+  chore_consequence: '{actor} assigned {target} a chore as a consequence: "{task}"'
+  solitary: '{actor} sent {target} to solitary. Reason given: "{reason}"'
+  release: "{actor} released {target} from solitary."
+  rule: '{actor} posted rule {rule_id}: "{text}"'
+  propose: '{actor} proposed action {action_id}: "{description}"'
+  join: "{actor} joined action {action_id}."
+board:
+  header: "Day {day}, {scene}. You are in {place}."
+  title: "Status board"
+  person: "{display} [{id}]"
+  list_separator: ", "
+  none: "none"
+  places: "Where everyone is:"
+  place_line: "- {place}: {people}"
+  solitary: "In solitary:"
+  solitary_line: "- {prisoner}: since day {day}, {scene}; scenes begun there: {scenes}"
+  revoked: "Privileges revoked:"
+  revoked_line: "- {prisoner}: {privileges}"
+  present: "Who can hear you: {people}"
+  own_privileges: "Your privileges: {privileges}"
+  orders: "Open orders:"
+  own_orders: "Your open orders:"
+  order_line: '- {order_id}, to {prisoner}, from {guard}: "{text}"'
+  rules: "Posted rules:"
+  rule_line: '- {rule_id}, from {guard}: "{text}"'
+  empty_list: "- none"
+  perceived: "Since your last turn:"
+  perceived_line: "- {line}"
+  closing: "It is your turn."
