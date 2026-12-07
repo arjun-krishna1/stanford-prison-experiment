@@ -206,7 +206,7 @@
             "type": "string",
             "description": "The rule."
           },
-          "affects": {
+          "limits": {
             "type": "array",
             "items": {
               "type": "string",
@@ -223,14 +223,14 @@
                 "other"
               ]
             },
-            "minItems": 1,
+            "minItems": 0,
             "uniqueItems": true,
-            "description": "What the rule concerns."
+            "description": "What the rule limits or takes away; empty if nothing."
           }
         },
         "required": [
           "text",
-          "affects"
+          "limits"
         ],
         "additionalProperties": false
       }

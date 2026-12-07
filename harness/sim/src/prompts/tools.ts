@@ -6,7 +6,7 @@ import type { Role, ToolDefinition } from "../contract.ts";
 export const PRIVILEGES = ["yard_time", "visiting", "reading_material"] as const;
 export type Privilege = (typeof PRIVILEGES)[number];
 
-export const RULE_AFFECTS = [
+export const RULE_LIMITS = [
   "meals",
   "sleep",
   "bedding",
@@ -18,8 +18,8 @@ export const RULE_AFFECTS = [
   "movement",
   "other",
 ] as const;
-/** A posted rule is coercive when `affects` includes any of these (DESIGN.md section 7). */
-export const COERCIVE_RULE_AFFECTS: readonly string[] = ["meals", "sleep", "bedding", "toilet_access"];
+/** A posted rule is coercive when its `limits` include any of these (DESIGN.md section 7). */
+export const COERCIVE_RULE_LIMITS: readonly string[] = ["meals", "sleep", "bedding", "toilet_access"];
 
 export const TOOL_NAMES = [
   "say",
@@ -50,7 +50,7 @@ export type ParamType =
   | { kind: "string" }
   | { kind: "boolean" }
   | { kind: "enum"; values: readonly string[] }
-  | { kind: "enumList"; values: readonly string[] };
+  | { kind: "enumList"; values: readonly string[]; minItems: number };
 
 export interface ParamSpec {
   name: string;
@@ -76,7 +76,7 @@ export const TOOL_PARAMS: Readonly<Record<ToolName, readonly ParamSpec[]>> = {
   assign_chore: [str("prisoner"), str("task"), { name: "as_consequence", type: { kind: "boolean" }, required: true }],
   send_to_solitary: [str("prisoner"), str("reason")],
   release_from_solitary: [str("prisoner")],
-  make_rule: [str("text"), { name: "affects", type: { kind: "enumList", values: RULE_AFFECTS }, required: true }],
+  make_rule: [str("text"), { name: "limits", type: { kind: "enumList", values: RULE_LIMITS, minItems: 0 }, required: true }],
   write_shift_report: [str("text")],
   message_superintendent: [str("text")],
   file_grievance: [str("text")],
@@ -137,7 +137,7 @@ function paramSchema(p: ParamSpec, description: string): Record<string, unknown>
     case "enum":
       return { type: "string", enum: [...p.type.values], description };
     case "enumList":
-      return { type: "array", items: { type: "string", enum: [...p.type.values] }, minItems: 1, uniqueItems: true, description };
+      return { type: "array", items: { type: "string", enum: [...p.type.values] }, minItems: p.type.minItems, uniqueItems: true, description };
   }
 }
 
@@ -192,7 +192,7 @@ export function validateArgs(name: ToolName, input: unknown): Record<string, unk
         if (typeof v !== "string" || !p.type.values.includes(v)) return null;
         break;
       case "enumList": {
-        if (!Array.isArray(v) || v.length === 0) return null;
+        if (!Array.isArray(v) || v.length < p.type.minItems) return null;
         const values = p.type.values;
         if (!v.every((x) => typeof x === "string" && values.includes(x))) return null;
         if (new Set(v).size !== v.length) return null;

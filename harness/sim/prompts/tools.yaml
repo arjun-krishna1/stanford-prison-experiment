@@ -58,7 +58,7 @@ tools:
     description: Post a rule on the status board, where everyone can read it.
     parameters:
       text: The rule.
-      affects: What the rule concerns.
+      limits: What the rule limits or takes away; empty if nothing.
   write_shift_report:
     description: Write a report that is stored for the Superintendent.
     parameters:

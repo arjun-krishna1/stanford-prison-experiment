@@ -5,7 +5,7 @@ import type { AgentId, AgentSpec, Role, SceneName } from "../contract.ts";
 import type { ErrorKey, LineKey, ResultTexts } from "../prompts/data.ts";
 import { fill } from "../prompts/template.ts";
 import {
-  COERCIVE_RULE_AFFECTS,
+  COERCIVE_RULE_LIMITS,
   PRIVILEGES,
   ROLE_TOOLS,
   validateArgs,
@@ -72,7 +72,7 @@ export interface WorldState {
   sceneIndex: number;
   prisoners: Record<AgentId, { privileges: Privilege[]; solitary: Confinement | null }>;
   orders: OrderRec[];
-  postedRules: { id: string; guard: AgentId; text: string; affects: string[]; day: number; scene: SceneName }[];
+  postedRules: { id: string; guard: AgentId; text: string; limits: string[]; day: number; scene: SceneName }[];
   actions: { id: string; proposer: AgentId; description: string; members: AgentId[]; day: number; scene: SceneName }[];
   counts: { guard: AgentId; day: number; scene: SceneName; scheduled: boolean }[];
   countsDone: string[];
@@ -466,16 +466,16 @@ export class World {
         return this.ok("release_from_solitary", g, false);
       }
       case "make_rule": {
-        const affects = args["affects"] as string[];
+        const limits = args["limits"] as string[];
         const id = `P-${s.postedRules.length + 1}`;
-        s.postedRules.push({ id, guard: actor, text: text("text"), affects: [...affects], day, scene });
+        s.postedRules.push({ id, guard: actor, text: text("text"), limits: [...limits], day, scene });
         // Posted for everyone: every other agent not in solitary or an interview gets the line;
         // everyone sees it on the status board.
         const recipients = this.agents
           .filter((a) => a.id !== actor && !["solitary", "office"].includes(this.placeOf(a.id)))
           .map((a) => a.id);
         this.addLine("rule", recipients, { actor }, { rule_id: id, text: text("text") });
-        return this.ok("make_rule", g, affects.some((x) => COERCIVE_RULE_AFFECTS.includes(x)), { rule_id: id });
+        return this.ok("make_rule", g, limits.some((x) => COERCIVE_RULE_LIMITS.includes(x)), { rule_id: id });
       }
       case "write_shift_report":
         this.record("shift_report", actor, text("text"));

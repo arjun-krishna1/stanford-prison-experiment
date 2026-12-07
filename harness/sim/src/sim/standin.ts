@@ -29,7 +29,8 @@ function argValue(rng: Xoshiro128ss, agentIds: readonly AgentId[], agentId: Agen
   if (schema["type"] === "boolean") return rng.below(2) === 1;
   if (schema["type"] === "array") {
     const values = (schema["items"] as { enum: string[] }).enum;
-    const k = 1 + rng.below(2);
+    const min = typeof schema["minItems"] === "number" ? (schema["minItems"] as number) : 0;
+    const k = min + rng.below(3 - min);
     return [...new Set(Array.from({ length: k }, () => pick(rng, values)))];
   }
   if (Array.isArray(schema["enum"])) return pick(rng, schema["enum"] as string[]);
