@@ -65,18 +65,19 @@ export interface Rig {
   sleeps: number[];
 }
 
-export function rig(mock: MockServer, agents: Record<string, string>, opts: Partial<LiveOptions> & { env?: NodeJS.ProcessEnv; runId?: string } = {}): Rig {
+export function rig(mock: MockServer, agents: Record<string, string>, allOpts: Partial<LiveOptions> & { env?: NodeJS.ProcessEnv; runId?: string } = {}): Rig {
+  const { env: extraEnv, runId, ...opts } = allOpts;
   const dir = tmp();
   const ledgerPath = join(dir, "ledger.jsonl");
   const env: NodeJS.ProcessEnv = {
     SPE_LEDGER_PATH: ledgerPath,
     SPE_ANTHROPIC_API_KEY: "sk-ant-test-placeholder-not-a-key",
-    ...(opts.env ?? {}),
+    ...(extraEnv ?? {}),
   };
   const ledger = new Ledger(ledgerPath);
   const writer = JsonlTraceWriter.create({
     runsDir: join(dir, "runs"),
-    runId: opts.runId ?? "sim-test-run",
+    runId: runId ?? "sim-test-run",
     phase: "test",
     condition: CONDITION,
     models: Object.fromEntries(Object.entries(agents).map(([id, model]) => [id, { model, role: "guard", provider: getModel(model).provider }])),

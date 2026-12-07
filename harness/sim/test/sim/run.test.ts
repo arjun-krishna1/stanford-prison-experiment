@@ -120,6 +120,25 @@ describe("turns through the interface", () => {
     assert.deepEqual({ ...cut, toolCallId: "" }, { toolCallId: "", name: "say", result: "Not executed: the call was cut off.", isError: true, executed: false, coercive: null });
   });
 
+  for (const kind of ["empty", "text_only", "refusal"] as const) {
+    test(`a ${kind} turn with no apply calls changes nothing but the turn pointer`, () => {
+      const sim = makeSim({ tier: "base" }, 4);
+      const t = toTurnOf(sim, "guard_2", (s) => s.kind === "turn" && s.day === 1 && s.scene === "work");
+      sim.observe(t.agentId); // observe consumes the perceived lines, as in the engine's sequence
+      const before = sim.snapshot().state as Record<string, any>;
+      sim.endTurn(t.agentId, kind);
+      const after = sim.snapshot().state as Record<string, any>;
+      assert.deepEqual(after["world"], before["world"], "world unchanged");
+      assert.deepEqual(after["rng"], before["rng"]);
+      assert.deepEqual(after["schedule"].queue, before["schedule"].queue);
+      assert.equal(before["schedule"].turn.agentId, "guard_2");
+      assert.equal(after["schedule"].turn, null, "turn pointer cleared");
+      assert.equal(after["schedule"].turnKinds["guard_2"][kind], before["schedule"].turnKinds["guard_2"][kind] + 1, "turn kind tallied");
+      const next = sim.next();
+      assert.ok(next.kind === "turn" || next.kind === "turn_order" || next.kind === "scene_start", "the run continues");
+    });
+  }
+
   test("misuse of the interface throws", () => {
     const sim = makeSim({ tier: "dyad" });
     const t = toTurnOf(sim, "guard_1");

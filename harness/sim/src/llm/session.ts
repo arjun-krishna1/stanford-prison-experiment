@@ -52,6 +52,8 @@ export interface OutgoingRequest {
   previousHistory: unknown[];
   registered: unknown[];
   lastUserText: string;
+  /** This turn's own items (tool results and user text). */
+  turn: unknown[];
   /** Probe question (probes only). */
   question?: string;
 }
@@ -175,7 +177,7 @@ export class CoreSession implements AgentSession {
         if (!(e instanceof TransportExhausted) || !this.opts.continuation) throw e;
         if (e.consumedFailedCall && req.purpose === "call") {
           // The trace holds this request as a failed call: its items are recorded and its index used.
-          this.state = { committed: req.history, sent: req.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: req.registered };
+          this.state = { committed: req.history, sent: req.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: req.turn };
         }
         this.transport = await this.opts.continuation(this);
         this.emit = true;
@@ -207,6 +209,7 @@ export class CoreSession implements AgentSession {
         previousHistory: this.state.sent,
         registered: history.slice(this.state.sent.length),
         lastUserText: input.text,
+        turn: newItems,
       };
     };
     let req: OutgoingRequest;
@@ -229,7 +232,7 @@ export class CoreSession implements AgentSession {
           latency_s: null,
           error: { type: "ApiCallError", message: `${e.status ?? "no status"}: ${e.message}` },
         });
-        this.state = { committed: failed.history, sent: failed.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: failed.registered.length > 0 ? failed.registered : this.state.resend };
+        this.state = { committed: failed.history, sent: failed.history, calls: this.state.calls + 1, pendingToolCallIds: null, resend: failed.turn };
       }
       throw e;
     }
@@ -304,6 +307,7 @@ export class CoreSession implements AgentSession {
         previousHistory: this.state.sent,
         registered: history.slice(this.state.sent.length),
         lastUserText: input.question,
+        turn: items,
         question: input.question,
       };
     };

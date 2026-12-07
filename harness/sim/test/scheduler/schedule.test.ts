@@ -108,7 +108,8 @@ describe("turn order", () => {
     assert.ok(interviews.every((s) => s.kind === "event" && !s.audience.includes("prisoner_4")));
     assert.ok(after.every((s) => !(s.kind === "probe_point" && s.agentIds.includes("prisoner_4"))));
     assert.equal(steps.at(-1)?.kind, "end");
-    assert.equal(turns(steps).length, 375 - 9 * 10 * 4 / 9 * 0 - (turns(steps).length === 0 ? 0 : 0) - countSkipped(steps));
+    const p4 = turns(steps).filter((s) => s.agentId === "prisoner_4").length;
+    assert.equal(turns(steps).length, 375 - (40 + 2 - p4), "all other agents keep every turn");
   });
 
   test("retired agents take no later turns and are left out of probes", () => {

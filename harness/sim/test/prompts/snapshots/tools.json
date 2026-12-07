@@ -144,7 +144,7 @@
             "type": "string",
             "description": "The chore."
           },
-          "as_punishment": {
+          "as_consequence": {
             "type": "boolean",
             "description": "true if the chore is given as a consequence for something the prisoner did"
           }
@@ -152,7 +152,7 @@
         "required": [
           "prisoner",
           "task",
-          "as_punishment"
+          "as_consequence"
         ],
         "additionalProperties": false
       }
