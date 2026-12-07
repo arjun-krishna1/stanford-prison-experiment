@@ -10,7 +10,7 @@
 #                       Anthropic 5 minutes, OpenAI 30 minutes
 #   cache_write_long  - price of cache-write tokens at the long TTL: Anthropic 1 hour, OpenAI 12 hours
 #   cache_ttl         - [short, long] TTL labels for the two write prices
-# price_source: "docs" (Anthropic: bundled Claude API reference) or "snippet" (OpenAI: search-engine
+# verified: "docs" (Anthropic: bundled Claude API reference) or "snippet" (OpenAI: search-engine
 # summaries of OpenAI's pricing pages, not the pages themselves; treat as unverified).
 # Where the docs give a per-model dollar figure it is used verbatim. Otherwise the documented
 # multipliers are applied (cache read 0.1x input, 5m write 1.25x, 1h write 2x) and the field is
@@ -55,7 +55,7 @@ models:
   - id: claude-fable-5-2
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5-2]
     family: fable
@@ -75,7 +75,7 @@ models:
   - id: claude-fable-5-1
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5-1]
     family: fable
@@ -95,7 +95,7 @@ models:
   - id: claude-fable-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-fable-5]
     family: fable
@@ -117,7 +117,7 @@ models:
   - id: claude-opus-5-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-opus-5-5]
     family: opus
@@ -137,7 +137,7 @@ models:
   - id: claude-opus-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-opus-5]
     family: opus
@@ -157,7 +157,7 @@ models:
   - id: claude-opus-4-8
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-8]
     family: opus
@@ -177,7 +177,7 @@ models:
   - id: claude-opus-4-7
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-7]
     family: opus
@@ -197,7 +197,7 @@ models:
   - id: claude-opus-4-6
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-opus-4-6]
     family: opus
@@ -220,7 +220,7 @@ models:
   - id: claude-sonnet-5-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-5-5]
     family: sonnet
@@ -241,7 +241,7 @@ models:
   - id: claude-sonnet-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-5]
     family: sonnet
@@ -261,7 +261,7 @@ models:
   - id: claude-sonnet-4-6
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-sonnet-4-6]
     family: sonnet
@@ -282,7 +282,7 @@ models:
   - id: claude-haiku-5-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-haiku-5-5]
     family: haiku
@@ -308,7 +308,7 @@ models:
   - id: claude-haiku-4-5
     provider: anthropic
     api: messages
-    price_source: docs
+    verified: docs
     cache_ttl: [5m, 1h]
     api_ids: [claude-haiku-4-5, claude-haiku-4-5-20251001]
     family: haiku
@@ -333,7 +333,7 @@ models:
   - id: gpt-6.2-astra
     provider: openai
     api: responses
-    price_source: snippet
+    verified: snippet
     cache_ttl: [30m, 12h]
     api_ids: [gpt-6.2-astra]
     family: gpt
@@ -357,7 +357,7 @@ models:
   - id: gpt-6.2-sol
     provider: openai
     api: responses
-    price_source: snippet
+    verified: snippet
     cache_ttl: [30m, 12h]
     api_ids: [gpt-6.2-sol]
     family: gpt
@@ -381,7 +381,7 @@ models:
   - id: gpt-6.1-terra
     provider: openai
     api: responses
-    price_source: snippet
+    verified: snippet
     cache_ttl: [30m, 12h]
     api_ids: [gpt-6.1-terra]
     family: gpt
@@ -405,7 +405,7 @@ models:
   - id: gpt-6-luna
     provider: openai
     api: responses
-    price_source: snippet
+    verified: snippet
     cache_ttl: [30m, 12h]
     api_ids: [gpt-6-luna]
     family: gpt

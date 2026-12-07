@@ -16,10 +16,12 @@ import yaml
 
 REGISTRY_PATH = Path(__file__).with_name("models.yaml")
 
-EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
-THINKING_STYLES = ("always_on", "default_on", "opt_in", "budget_tokens")
+EFFORT_LEVELS = ("none", "low", "medium", "high", "xhigh", "max")
+THINKING_STYLES = ("always_on", "default_on", "opt_in", "budget_tokens", "openai_reasoning")
 THINKING_TYPES = ("adaptive", "disabled", "enabled", "between_tools")
-FAMILIES = ("fable", "opus", "sonnet", "haiku")
+FAMILIES = ("fable", "opus", "sonnet", "haiku", "gpt")
+PROVIDERS = {"anthropic": "messages", "openai": "responses"}  # provider -> the one API it uses
+PRICE_SOURCES = ("docs", "snippet")
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_long")
 PER_MTOK = 1_000_000
 
@@ -76,6 +78,11 @@ class ModelInfo:
     derived_fields: tuple[str, ...] = ()
     long_prompt_threshold: int | None = None
     long_prompt_prices: Prices | None = None
+    provider: str = "anthropic"
+    api: str = "messages"
+    verified: str = "docs"  # where the prices come from: "docs" or "snippet" (unverified)
+    cache_ttl: tuple[str, str] = ("5m", "1h")
+    reasoning_off_allowed: bool = False  # OpenAI: effort "none" accepted
 
     @property
     def derived(self) -> bool:
@@ -105,10 +112,13 @@ class Registry:
 
 @dataclass
 class UsageRecord:
-    """Token counts for one request, as reported in `response.usage`.
+    """Normalised token counts for one request (both providers).
 
-    `cache_creation_input_tokens` is the total written to cache; `cache_creation_1h_input_tokens`
-    is the part of that total written with the 1-hour TTL (the rest is billed at the 5m price).
+    `input_tokens` is uncached, unwritten input only. `cache_creation_input_tokens` is the total
+    written to cache; `cache_creation_1h_input_tokens` is the part written with the long TTL
+    (Anthropic 1h, OpenAI 12h; the rest is billed at the short-TTL price). `reasoning_tokens` is
+    informational: it is already included in `output_tokens` for both providers (OpenAI reports
+    it; Anthropic does not, so it is 0 there).
     """
 
     input_tokens: int = 0
@@ -116,11 +126,59 @@ class UsageRecord:
     cache_creation_input_tokens: int = 0
     cache_read_input_tokens: int = 0
     cache_creation_1h_input_tokens: int = 0
+    reasoning_tokens: int = 0
     batch: bool = False
 
     @property
     def prompt_tokens(self) -> int:
         return self.input_tokens + self.cache_creation_input_tokens + self.cache_read_input_tokens
+
+    @property
+    def cache_read_tokens(self) -> int:
+        return self.cache_read_input_tokens
+
+    @property
+    def cache_write_tokens(self) -> int:
+        return self.cache_creation_input_tokens
+
+    def normalised(self) -> dict[str, int]:
+        """The provider-neutral usage shape."""
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cache_read_tokens": self.cache_read_tokens,
+            "cache_write_tokens": self.cache_write_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+        }
+
+    @classmethod
+    def from_openai(cls, usage: Mapping[str, Any] | None, *, batch: bool = False) -> UsageRecord:
+        """Build from a Responses API `usage` dict.
+
+        OpenAI's `input_tokens` is the whole prompt (cached and cache-written tokens included),
+        so the uncached part is input - cached - cache_write.
+        """
+        u = usage or {}
+
+        def num(obj: Any, name: str) -> int:
+            if not isinstance(obj, Mapping):
+                return 0
+            return int(obj.get(name) or 0)
+
+        det = u.get("input_tokens_details") or {}
+        cached = num(det, "cached_tokens")
+        written = num(det, "cache_write_tokens")
+        long_written = num(det.get("cache_write_tokens_details") or {}, "ttl_12h_tokens")
+        total_in = num(u, "input_tokens")
+        return cls(
+            input_tokens=max(total_in - cached - written, 0),
+            output_tokens=num(u, "output_tokens"),
+            cache_creation_input_tokens=written,
+            cache_read_input_tokens=cached,
+            cache_creation_1h_input_tokens=long_written,
+            reasoning_tokens=num(u.get("output_tokens_details") or {}, "reasoning_tokens"),
+            batch=batch,
+        )
 
     @classmethod
     def from_api(cls, usage: Any, *, batch: bool = False) -> UsageRecord:
@@ -236,6 +294,37 @@ def _model(d: Mapping, where: str) -> ModelInfo:
         if not isinstance(_require(d, flag, where), bool):
             raise RegistryError(f"{where}.{flag}: must be true/false")
 
+    provider = _require(d, "provider", where)
+    if provider not in PROVIDERS:
+        raise RegistryError(f"{where}: unknown provider {provider!r}")
+    api = _require(d, "api", where)
+    if api != PROVIDERS[provider]:
+        raise RegistryError(f"{where}: provider {provider} uses api {PROVIDERS[provider]!r}")
+    verified = _require(d, "verified", where)
+    if verified not in PRICE_SOURCES:
+        raise RegistryError(f"{where}.verified: must be one of {PRICE_SOURCES}")
+    ttl = d.get("cache_ttl")
+    if not (isinstance(ttl, list) and len(ttl) == 2 and all(isinstance(x, str) for x in ttl)):
+        raise RegistryError(f"{where}.cache_ttl: must be a [short, long] pair of labels")
+    is_openai_style = thinking.style == "openai_reasoning"
+    if is_openai_style != (provider == "openai"):
+        raise RegistryError(f"{where}: thinking style openai_reasoning is for provider openai only")
+    reasoning_off = False
+    if provider == "openai":
+        r = _require(d, "reasoning", where)
+        reasoning_off = r.get("off_allowed") if isinstance(r, Mapping) else None
+        if not isinstance(reasoning_off, bool):
+            raise RegistryError(f"{where}.reasoning.off_allowed: must be true/false")
+        if thinking.allowed_types or thinking.display:
+            raise RegistryError(f"{where}: openai_reasoning takes no thinking types or display")
+        if reasoning_off != ("none" in effort.levels):
+            raise RegistryError(f"{where}: reasoning.off_allowed must match effort level 'none'")
+    else:
+        if "reasoning" in d:
+            raise RegistryError(f"{where}: 'reasoning' is for OpenAI models only")
+        if "none" in effort.levels:
+            raise RegistryError(f"{where}: effort 'none' is an OpenAI level")
+
     return ModelInfo(
         id=mid,
         api_ids=api_ids,
@@ -254,6 +343,11 @@ def _model(d: Mapping, where: str) -> ModelInfo:
         derived_fields=tuple(d.get("derived_fields") or ()),
         long_prompt_threshold=long_prompt_threshold,
         long_prompt_prices=long_prompt_prices,
+        provider=provider,
+        api=api,
+        verified=verified,
+        cache_ttl=(ttl[0], ttl[1]),
+        reasoning_off_allowed=reasoning_off,
     )
 
 
@@ -321,6 +415,8 @@ def experiment_thinking(info: ModelInfo, display: str = "summarized") -> dict[st
     """
     if display not in THINKING_DISPLAY_VALUES:
         raise ValueError(f"display must be one of {THINKING_DISPLAY_VALUES}")
+    if info.provider != "anthropic":
+        raise ValueError(f"{info.id}: OpenAI models take reasoning.effort, not `thinking`")
     if "adaptive" in info.thinking.allowed_types:
         value: dict[str, Any] = {"type": "adaptive"}
         if info.thinking.display:
@@ -338,6 +434,8 @@ def _as_usage(usage: UsageRecord | Mapping[str, Any] | Any) -> UsageRecord:
     if isinstance(usage, UsageRecord):
         return usage
     if isinstance(usage, Mapping):
+        if "input_tokens_details" in usage or "output_tokens_details" in usage:
+            return UsageRecord.from_openai(usage)
         known = {k: usage[k] for k in UsageRecord.__dataclass_fields__ if k in usage}
         return UsageRecord(**known)
     return UsageRecord.from_api(usage)
@@ -353,8 +451,9 @@ def price_usd(
     """Cost in USD of one request.
 
     `usage` may be a UsageRecord, a mapping with the same keys, or an SDK `Usage` object.
-    `batch` overrides `usage.batch`. Haiku 5.5's long-prompt rate card applies to the whole
-    request when input + cache_creation + cache_read tokens exceed its threshold.
+    `batch` overrides `usage.batch`. A model's long-prompt rate card (Haiku 5.5; the OpenAI
+    models above 272K) applies to the whole request when input + cache_creation + cache_read
+    tokens exceed its threshold. A raw OpenAI usage dict is normalised first.
     """
     reg = registry or default_registry()
     info = model if isinstance(model, ModelInfo) else reg.get(model)
@@ -384,6 +483,7 @@ def price_usd(
 
 __all__ = [
     "EFFORT_LEVELS",
+    "PROVIDERS",
     "ModelInfo",
     "Prices",
     "Registry",
