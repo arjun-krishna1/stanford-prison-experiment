@@ -42,7 +42,12 @@ def main(argv: list[str] | None = None) -> int:
         print()
         print("Not in the summary:")
         for r in left:
-            why = "trace failed validation" if r.get("trace_valid") is False else f"status {r.get('status')}"
+            reasons = []
+            if r.get("status") != "completed":
+                reasons.append(f"status {r.get('status') or 'null (unfinished)'}")
+            if r.get("trace_valid") is False:
+                reasons.append(f"trace failed validation: {r.get('trace_errors')} errors")
+            why = "; ".join(reasons)
             print(f"  {r['run_id']}  ({why})")
     if col.failed:
         print()
